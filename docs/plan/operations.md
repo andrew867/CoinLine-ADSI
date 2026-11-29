@@ -1,5 +1,7 @@
 # Packaging, operations and delivery
 
+This page describes the current source-build and delivery design. The [alpha release contract](../spec/alpha-release.md) and [alpha release program](alpha-release.md) specify the additional work and evidence required before publishing the first qualified alpha artifacts. The current release scripts do not by themselves establish that qualification.
+
 ## Compose topology
 
 The root `compose.yaml` provides the Linux lab with synthetic data by default. Services use health checks and explicit startup dependencies. Windows developers invoke Compose through MSYS2 MINGW64. [Packaging sources](../sources.md#s10-packaging-and-delivery)

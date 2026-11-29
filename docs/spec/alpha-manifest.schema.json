@@ -1,0 +1,223 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/andrew867/CoinLine-ADSI/blob/main/docs/spec/alpha-manifest.schema.json",
+  "title": "Proposed CoinLine ADSI alpha release manifest v1",
+  "description": "Structure of an approved release record. Semantic cross-checks and actual test evidence are also required; this schema cannot establish qualification by itself.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["manifest_version", "release_tag", "release_class", "source_commit", "created_utc", "components", "compose", "verification", "supply_chain", "companions", "profiles", "previous_release"],
+  "properties": {
+    "manifest_version": {"const": 1},
+    "release_tag": {"type": "string", "pattern": "^v[0-9]+\\.[0-9]+\\.[0-9]+-alpha\\.[0-9]+$"},
+    "release_class": {"enum": ["standalone", "coordinated"]},
+    "source_commit": {"$ref": "#/$defs/commit"},
+    "created_utc": {"type": "string", "format": "date-time", "pattern": "Z$"},
+    "components": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["app", "gateway", "terminal", "postgres"],
+      "properties": {
+        "app": {"$ref": "#/$defs/image"},
+        "gateway": {"$ref": "#/$defs/gateway"},
+        "terminal": {"$ref": "#/$defs/image"},
+        "postgres": {"$ref": "#/$defs/image"},
+        "reference": {"$ref": "#/$defs/gateway"},
+        "gateway_emu": {"$ref": "#/$defs/gateway"},
+        "gateway_co_lan": {"$ref": "#/$defs/gateway"},
+        "gateway_native": {"$ref": "#/$defs/gateway"}
+      }
+    },
+    "compose": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["bundle", "source_bundle", "compose_minimum", "python_minimum", "schema_version", "graph_version"],
+      "properties": {
+        "bundle": {"$ref": "#/$defs/asset"},
+        "source_bundle": {"$ref": "#/$defs/asset"},
+        "compose_minimum": {"$ref": "#/$defs/version"},
+        "python_minimum": {"$ref": "#/$defs/version"},
+        "schema_version": {"$ref": "#/$defs/nonempty"},
+        "graph_version": {"type": "integer", "minimum": 1}
+      }
+    },
+    "verification": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ci_run", "report", "required_gates_passed", "cases", "limitations"],
+      "properties": {
+        "ci_run": {"type": "string", "format": "uri", "pattern": "^https://"},
+        "report": {"$ref": "#/$defs/asset"},
+        "required_gates_passed": {"const": true},
+        "cases": {
+          "type": "object",
+          "minProperties": 29,
+          "maxProperties": 29,
+          "propertyNames": {"pattern": "^AT(0[1-9]|1[0-9]|2[0-9])$"},
+          "additionalProperties": {"enum": ["PASS", "NOT APPLICABLE"]}
+        },
+        "limitations": {"type": "array", "items": {"$ref": "#/$defs/nonempty"}, "uniqueItems": true}
+      }
+    },
+    "supply_chain": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sboms", "provenance", "notices", "source_distribution", "review_report"],
+      "properties": {
+        "sboms": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/asset"}},
+        "provenance": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/asset"}},
+        "notices": {"$ref": "#/$defs/asset"},
+        "source_distribution": {"type": "array", "items": {"$ref": "#/$defs/asset"}},
+        "review_report": {"$ref": "#/$defs/asset"}
+      }
+    },
+    "companions": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "coinline": {"$ref": "#/$defs/companion"},
+        "coinline_emu": {"$ref": "#/$defs/companion"},
+        "shadybank": {"$ref": "#/$defs/companion"}
+      }
+    },
+    "profiles": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["standard", "co_loopback", "co_lan", "native_mail", "fdm", "shadybank_demo", "provider_live"],
+      "properties": {
+        "standard": {"$ref": "#/$defs/supported_profile"},
+        "co_loopback": {"$ref": "#/$defs/profile"},
+        "co_lan": {"$ref": "#/$defs/profile"},
+        "native_mail": {"$ref": "#/$defs/profile"},
+        "fdm": {"$ref": "#/$defs/profile"},
+        "shadybank_demo": {"$ref": "#/$defs/profile"},
+        "provider_live": {"$ref": "#/$defs/profile"}
+      }
+    },
+    "previous_release": {
+      "oneOf": [
+        {"type": "null"},
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["tag", "manifest", "schema_recovery"],
+          "properties": {
+            "tag": {"$ref": "#/$defs/nonempty"},
+            "manifest": {"$ref": "#/$defs/asset"},
+            "schema_recovery": {"enum": ["compatible", "restore_verified_backup"]}
+          }
+        }
+      ]
+    }
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"release_class": {"const": "coordinated"}}},
+      "then": {
+        "properties": {
+          "components": {"required": ["gateway_emu", "gateway_co_lan"]},
+          "companions": {"required": ["coinline", "coinline_emu"]},
+          "profiles": {"properties": {"co_loopback": {"$ref": "#/$defs/supported_profile"}, "co_lan": {"$ref": "#/$defs/supported_profile"}}},
+          "verification": {"properties": {"cases": {"properties": {"AT24": {"const": "PASS"}, "AT25": {"const": "PASS"}, "AT26": {"const": "PASS"}, "AT27": {"const": "PASS"}}}}}
+        }
+      }
+    },
+    {
+      "if": {"properties": {"release_class": {"const": "standalone"}}},
+      "then": {"properties": {"profiles": {"properties": {"co_loopback": {"properties": {"status": {"enum": ["experimental", "disabled"]}}}, "co_lan": {"properties": {"status": {"enum": ["experimental", "disabled"]}}}}}}}
+    },
+    {
+      "if": {"properties": {"profiles": {"properties": {"native_mail": {"properties": {"status": {"const": "supported"}}}}}}},
+      "then": {"properties": {"components": {"required": ["gateway_native"]}, "verification": {"properties": {"cases": {"properties": {"AT22": {"const": "PASS"}}}}}}}
+    },
+    {
+      "if": {"properties": {"profiles": {"properties": {"fdm": {"properties": {"status": {"const": "supported"}}}}}}},
+      "then": {"properties": {"verification": {"properties": {"cases": {"properties": {"AT21": {"const": "PASS"}}}}}}}
+    },
+    {
+      "if": {"properties": {"profiles": {"properties": {"shadybank_demo": {"properties": {"status": {"const": "supported"}}}}}}},
+      "then": {"properties": {"companions": {"required": ["shadybank"]}, "verification": {"properties": {"cases": {"properties": {"AT23": {"const": "PASS"}}}}}}}
+    },
+    {
+      "properties": {
+        "verification": {
+          "properties": {
+            "cases": {
+              "properties": {
+                "AT01": {"const": "PASS"}, "AT02": {"const": "PASS"}, "AT03": {"const": "PASS"}, "AT04": {"const": "PASS"}, "AT05": {"const": "PASS"}, "AT06": {"const": "PASS"}, "AT07": {"const": "PASS"}, "AT08": {"const": "PASS"}, "AT09": {"const": "PASS"}, "AT10": {"const": "PASS"}, "AT11": {"const": "PASS"}, "AT12": {"const": "PASS"}, "AT13": {"const": "PASS"}, "AT14": {"const": "PASS"}, "AT15": {"const": "PASS"}, "AT16": {"const": "PASS"}, "AT17": {"const": "PASS"}, "AT18": {"const": "PASS"}, "AT19": {"const": "PASS"}, "AT20": {"const": "PASS"}, "AT29": {"const": "PASS"}
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "nonempty": {"type": "string", "minLength": 1, "maxLength": 512},
+    "version": {"type": "string", "pattern": "^[0-9]+\\.[0-9]+(?:\\.[0-9]+)?$"},
+    "commit": {"type": "string", "pattern": "^[0-9a-f]{40}$"},
+    "digest": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
+    "asset": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "sha256"],
+      "properties": {
+        "name": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"},
+        "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+      }
+    },
+    "image": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["repository", "digest", "revision", "platforms"],
+      "properties": {
+        "repository": {"type": "string", "pattern": "^[a-z0-9][a-z0-9./:_-]+$"},
+        "digest": {"$ref": "#/$defs/digest"},
+        "revision": {"$ref": "#/$defs/nonempty"},
+        "module_inventory": {"$ref": "#/$defs/asset"},
+        "platforms": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["os", "architecture", "digest"],
+            "properties": {"os": {"const": "linux"}, "architecture": {"enum": ["amd64", "arm64"]}, "digest": {"$ref": "#/$defs/digest"}}
+          }
+        }
+      }
+    },
+    "gateway": {
+      "allOf": [{"$ref": "#/$defs/image"}, {"required": ["module_inventory"]}]
+    },
+    "companion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["repository", "version", "commit", "contract_version", "artifacts"],
+      "properties": {
+        "repository": {"type": "string", "format": "uri", "pattern": "^https://"},
+        "version": {"$ref": "#/$defs/nonempty"},
+        "commit": {"$ref": "#/$defs/commit"},
+        "contract_version": {"$ref": "#/$defs/nonempty"},
+        "artifacts": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/asset"}}
+      }
+    },
+    "profile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "contract_version", "evidence", "limitations"],
+      "if": {"properties": {"status": {"const": "supported"}}},
+      "then": {"properties": {"evidence": {"minItems": 1}}},
+      "properties": {
+        "status": {"enum": ["supported", "experimental", "disabled"]},
+        "contract_version": {"$ref": "#/$defs/nonempty"},
+        "interaction_profile": {"enum": ["continuous-data", "voice-between-screens", "native-voice", "not-applicable"]},
+        "evidence": {"type": "array", "uniqueItems": true, "items": {"type": "string", "pattern": "^AT(0[1-9]|1[0-9]|2[0-9])$"}},
+        "limitations": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/nonempty"}}
+      }
+    },
+    "supported_profile": {
+      "allOf": [{"$ref": "#/$defs/profile"}, {"properties": {"status": {"const": "supported"}, "evidence": {"minItems": 1}}}]
+    }
+  }
+}

@@ -80,6 +80,20 @@ Implementation notes: the current CI already uses pinned GitHub action SHAs and 
 
 The root cause of a cross-project failure is owned by the component with the failing behavior. A UI-only slowdown or a successful host quote does not explain away an observed firmware failure. Changes in another repository must land and be pinned before the integration gate is rerun. See [the current audit](../status/alpha-readiness-2026-11-29.md) for independently observed baseline evidence.
 
+#### Companion release handoff
+
+The reviewed CoinLine backend alpha proposal, [PR 224](https://github.com/andrew867/CoinLine/pull/224), proposes `v0.2.0-alpha.1` for the backend, independently of the proposed first ADSI version. Its [test plan at the reviewed draft commit](https://github.com/andrew867/CoinLine/blob/624072a390516fb14e8997eb8ef753e3950c3327/docs/implementation/alpha-release-test-plan.md) already specifies native install, free/paid rating and accounting gates. It is a draft, not a released or passing test report. Reuse companion evidence in the combined release decision only if the exact terminal profiles, versions, route assignments and media configuration match.
+
+| ADSI gate | Companion owner and related acceptance | Shared handoff, not duplicated implementation |
+| --- | --- | --- |
+| AT24 version and direct route | Both companion maintainers; CoinLine backend release T26/T27, [CoinLine-emu CI and release](https://github.com/andrew867/CoinLine-emu/blob/b3dfafd6c724cf51acb4baf7b78e6f4db7bd7d59/docs/ci-and-release.md) | Record actual packaged versions and route configuration; verify clean simultaneous installation and exact selected targets. |
+| AT25 interactive media | CoinLine-emu CO/media maintainer; ADSI protocol maintainer | Share bounded gateway and native receive observations, complete displayed menu/selection/release evidence and profile versions. The backend does not implement ADSI media. |
+| AT26 provisioning and classification | CoinLine backend NATIVE-01/NATIVE-02 with T12-T14; NATIVE-04 with T16/T18 | Share exact cold/warm installation receipts, free alias assignment and normal terminal paid controls, with the ADSI-specific route checks appended. |
+| AT27 ordinary paid/coin/accounting regression | CoinLine backend NATIVE-04/NATIVE-05/NATIVE-06, T16/T17/T19/T20; emulator ordinary voice/control acceptance | Reuse the actual ordinary local test call, coin and accounting observations on matching configuration. Do not run an unrelated paid quote and call it a terminal result. |
+| AT29 frozen distribution | All three release operators | Link the same compatibility tuple and evidence report from each release; standalone/bundled qualification and per-device badges stay distinct. |
+
+The independent backend and emulator alpha schedules do not depend on releasing optional InfoLine providers or private banking. Conversely, a backend or emulator release passing its own criteria does not automatically qualify the combined ADSI integration. Resolve differences in scope in the shared version manifest before a coordinated label is published.
+
 ### A5: Freeze, qualify and release
 
 | WP | Owner role | Work and dependencies | Acceptance |

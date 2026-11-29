@@ -17,6 +17,8 @@ Public references queried on the review date; they identify a snapshot, not a pr
 | CoinLine-emu | [`b3dfafd6c724cf51acb4baf7b78e6f4db7bd7d59`](https://github.com/andrew867/CoinLine-emu/commit/b3dfafd6c724cf51acb4baf7b78e6f4db7bd7d59), `main` | [Direct LAN routing and native rating evidence](https://github.com/andrew867/CoinLine-emu/blob/b3dfafd6c724cf51acb4baf7b78e6f4db7bd7d59/docs/status/adsi-direct-lan-routing-2026-11-27.md), including incomplete interactive and paid control gates. |
 | ShadyBank fork | [`7aa1a964d24b709a357f40983c14b2ddfd00705f`](https://github.com/andrew867/shadybank/commit/7aa1a964d24b709a357f40983c14b2ddfd00705f), `trunk` | The member contract test exists at the inspected revision. This is not confirmation of a deployed live bank. |
 
+During the review, the backend `main` advanced to [`f2abf6c584179aa2ac26c1d0e220ada38a89b0e0`](https://github.com/andrew867/CoinLine/commit/f2abf6c584179aa2ac26c1d0e220ada38a89b0e0). The intervening changes were incoming-request retry test and documentation changes, not ADSI routing or ordinary paid-call fixes. The snapshot above is retained for reproducibility. The separate backend alpha plan [PR 224](https://github.com/andrew867/CoinLine/pull/224), reviewed at `624072a`, contains proposed native install, rating and accounting gates; their correspondence to the ADSI work is recorded in the [companion release handoff](../plan/alpha-release.md#companion-release-handoff).
+
 ### Current verification results
 
 | Check | Result and evidence |

@@ -57,6 +57,7 @@ jobs:
           echo 'bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf  build/tools/trivy.tar.gz' | sha256sum -c
           tar xzf build/tools/trivy.tar.gz -C build/tools trivy
           python deploy/distribution.py --candidate build/candidate/candidate.json --output build/candidate/distribution --syft "$PWD/build/tools/syft" --trivy "$PWD/build/tools/trivy" --sources
+          python deploy/source_integrity.py --candidate build/candidate/candidate.json --review build/candidate/distribution/review.json --output build/candidate/distribution/debian-source-integrity.json
           image=$(python -c 'import json; c=json.load(open("build/candidate/candidate.json"))["components"]["app"]; print(c["repository"]+"@"+c["digest"])')
           python deploy/python_sources.py --image "$image" --output build/candidate/distribution/python-source
       - name: Restore retained images in an independent empty environment

@@ -14,9 +14,14 @@ COPY terminal-emu/*.cpp terminal-emu/*.hpp ./
 RUN c++ -std=c++20 -O2 -Wall -Wextra -Werror main.cpp terminal.cpp -o terminal-emu \
     $(pkg-config --static --cflags --libs libpjproject spandsp)
 
-FROM build AS source-archive
-RUN mkdir -p /distribution && tar -czf /distribution/terminal-build-source.tar.gz \
-    --exclude='*.o' --exclude='*.a' --exclude='*.so' --exclude='*.so.*' -C / pjproject terminal
+FROM build AS native-materials
+RUN apt-get update && apt-get install -y --no-install-recommends python3
+COPY deploy/native_materials.py /native_materials.py
+RUN python3 /native_materials.py notices --root pjproject=/pjproject --output /native-notices
+
+FROM native-materials AS source-archive
+RUN python3 /native_materials.py source --root pjproject=/pjproject --root terminal=/terminal \
+    --output /distribution/terminal-build-source.tar.gz
 
 FROM scratch AS source-export
 COPY --from=source-archive /distribution/ /
@@ -27,6 +32,7 @@ RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-reco
     && install -d -o terminal -g terminal /var/lib/terminal
 COPY --from=build /terminal/terminal-emu /usr/local/bin/terminal-emu
 COPY --from=build /pjproject/COPYING /usr/share/doc/coinline-pjproject/COPYING
+COPY --from=native-materials /native-notices/ /usr/share/doc/coinline-pjproject/native/
 COPY LICENSE /usr/share/doc/coinline-adsi/LICENSE
 USER terminal
 ENTRYPOINT ["terminal-emu"]

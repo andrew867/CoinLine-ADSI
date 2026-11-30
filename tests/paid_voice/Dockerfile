@@ -14,11 +14,17 @@ COPY tests/paid_voice/probe.cpp ./
 RUN c++ -std=c++20 -O2 -Wall -Wextra -Werror probe.cpp -o voice-probe \
     $(pkg-config --static --cflags --libs libpjproject)
 
+FROM build AS native-materials
+RUN apt-get update && apt-get install -y --no-install-recommends python3
+COPY deploy/native_materials.py /native_materials.py
+RUN python3 /native_materials.py notices --root pjproject=/pjproject --output /native-notices
+
 FROM debian:bookworm-slim@sha256:abd67ffcfa541b485a3dff59865ab629aa048a6c613e639d36e7456b0b229241
 RUN apt-get update && apt-get install -y --no-install-recommends libssl3 libstdc++6 \
     && useradd --system --uid 10003 probe
 COPY --from=build /probe/voice-probe /usr/local/bin/voice-probe
 COPY --from=build /pjproject/COPYING /usr/share/doc/coinline-pjproject/COPYING
+COPY --from=native-materials /native-notices/ /usr/share/doc/coinline-pjproject/native/
 COPY LICENSE /usr/share/doc/coinline-adsi/LICENSE
 USER probe
 ENTRYPOINT ["voice-probe"]

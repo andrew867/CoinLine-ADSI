@@ -27,6 +27,8 @@ RUN make -j1 third-party
 RUN make -j6 -o third-party NOISY_BUILD=no && make -o third-party install DESTDIR=/image
 COPY --chmod=755 deploy/asterisk/build.sh /build/
 RUN /build/build.sh
+COPY deploy/native_materials.py /build/native_materials.py
+RUN python3 /build/native_materials.py notices --root asterisk=/src --output /native-notices
 
 FROM source AS source-emu
 COPY --chmod=755 deploy/asterisk/build-emu.sh /build/
@@ -47,6 +49,7 @@ ENTRYPOINT ["/usr/local/bin/coinline-asterisk"]
 HEALTHCHECK --interval=5s --timeout=3s --start-period=12s CMD ["asterisk", "-C", "/run/asterisk/asterisk.conf", "-rx", "core show uptime"]
 COPY --from=source /image/usr/lib/libasterisk*.so.* /usr/lib/
 COPY --from=source /src/COPYING /src/LICENSE /usr/share/doc/coinline-asterisk/
+COPY --from=source /native-notices/ /usr/share/doc/coinline-asterisk/native/
 COPY LICENSE /usr/share/doc/coinline-adsi/LICENSE
 
 FROM runtime AS gateway
@@ -90,8 +93,8 @@ USER asterisk
 CMD ["native"]
 
 FROM source AS source-archive
-RUN mkdir -p /distribution && tar -czf /distribution/asterisk-build-source.tar.gz \
-    --exclude='*.o' --exclude='*.a' --exclude='*.so' --exclude='*.so.*' -C / src build build-input tmp/pjproject-2.17.tar.bz2
+RUN python3 /build/native_materials.py source --root src=/src --root build=/build --root build-input=/build-input \
+    --root tmp/pjproject-2.17.tar.bz2=/tmp/pjproject-2.17.tar.bz2 --output /distribution/asterisk-build-source.tar.gz
 
 FROM scratch AS source-export
 COPY --from=source-archive /distribution/ /

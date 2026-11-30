@@ -102,6 +102,7 @@ def inventory(ref: str, component: str, directory: Path) -> list[dict]:
     commands = {"packages": ("dpkg-query", "-W", "-f", "${binary:Package}\t${Version}\n")}
     if component == "app":
         commands["python"] = ("python", "-m", "pip", "--disable-pip-version-check", "freeze")
+        commands["pgdriver"] = ("python", "-c", "import json; from psycopg import pq; print(json.dumps({'implementation':pq.__impl__,'libpq_version':pq.version()}))")
     assets = []
     for kind, (entrypoint, *args) in commands.items():
         listing = command("docker", "run", "--rm", "--entrypoint", entrypoint, ref, *args, capture=True).stdout

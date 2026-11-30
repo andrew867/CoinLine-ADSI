@@ -162,7 +162,8 @@ def main():
                     record["blockers"].append("Exact Debian source versions are unavailable from the configured repository.")
             record["blockers"].append("Exact corresponding-source and license coverage requires recorded review.")
         if args.sources:
-            for name, dockerfile in (("asterisk", "deploy/asterisk/Dockerfile"), ("terminal", "terminal-emu/Dockerfile")):
+            for name, dockerfile in (("asterisk", "deploy/asterisk/Dockerfile"), ("terminal", "terminal-emu/Dockerfile"),
+                                     ("gosu", "deploy/postgres/Dockerfile")):
                 directory = args.output / f"{name}-source"
                 subprocess.run(["docker", "build", "--platform", "linux/amd64", "-f", dockerfile, "--target", "source-export",
                                 "--output", f"type=local,dest={directory.resolve()}", "."], cwd=ROOT, capture_output=True, check=True, timeout=1800)

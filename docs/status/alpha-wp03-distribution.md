@@ -1,6 +1,8 @@
 # Alpha distribution inventory and limitations
 
-**Status: initial component inventory established; distribution approval remains open.**
+**Status: source, notice and scan collection passed; final coverage review and finding dispositions remain open.**
+
+The [current advisory ledger](alpha-vulnerability-review.md) records the exact 44-ID high/critical set from the later `92bd596` collection, the reviewed component distinctions and remaining final-image checks. The [distribution acceptance cases](../test/alpha-distribution-review.md) require actual image presence evidence and preserve unresolved findings as publication blockers.
 
 The standard candidate builder records SHA-256 image references, Linux amd64 platform digests, Asterisk module inventories and runtime Debian package lists for app, gateway, reference, terminal and PostgreSQL. For the app it additionally records the installed Python distributions. The build pins the observed Node, Python, Debian and PostgreSQL base identities, the application dependency resolution, the Asterisk and PJPROJECT archive checksums and the SpanDSP Debian package version. The npm lockfile defines the browser build inputs. This is an inventory, not a verified software bill of materials or a promise that a subsequent Debian package download produces identical bytes.
 
@@ -75,3 +77,19 @@ Actual wheel inspection found Rust SBOMs with 39, 101 and 17 entries in cryptogr
 An actual run against local `0915cdd` app image `sha256:6153ef7f1bd4317b1903d0093434306f5324d6c9b64b7f86848abaa113bf317b` collected 34 Python/runtime source archives, then 154 distinct native identities: 146 registry crates, one OpenSSL archive and seven local Rust components matched in the cryptography source. It retained 268 native notice files. The initial run correctly failed because `wit-bindgen-rt` 0.39.0 had no notice files in its published crate. Inspection of that exact archive identified its publisher repository and commit. The reviewed supplement now pins the crate hash, publisher commit and all three publisher license-text hashes; changed identities are rejected. The subsequent actual native collection completed with no missing notices. Its source-manifest SHA-256 is `b75f41d4e49083ca6acabae306fa1a4b508e4102dffd1b011faebb3c7606facc`. All 127 Python tests passed, including the six new collection tests, and design/whitespace checks passed.
 
 The retained older Linux candidate's Debian app and gateway archives were also downloaded and checked against their review hashes and every source descriptor's file sizes and SHA-256 entries: 93 source packages/208 descriptor assets for app, 71/159 for gateway. This is archive integrity evidence, not a substitute for complete license review. Remaining images and final-candidate archives still require the same review. Native collection changes do not alter the app runtime; the final configured image set, delivered notice/source bundle and remaining vulnerability dispositions must still pass AT03 before publication.
+
+## Later exact candidate collection
+
+The [collection at head `92bd596`](https://github.com/andrew867/CoinLine-ADSI/actions/runs/46437277908) completed 26 selected standard results and all source/notice collection stages at tested source `5a56ed610ef06519b99847e6c11aa15637f76fd8`. Candidate SHA-256 is `009f504d7cf33b852c2fd59741461740e1eff4ad64170099761e29da115ddbdb`; functional report SHA-256 is `c1765026d10088b4b0e47884eb7e9695867bfa1da144f1fba7d971563ae3ce78`. Artifact `15389964342` contains source, notices and evidence, with no binary image archive.
+
+| Image | SBOM packages | High/critical package findings | Findings with an available fix | Secret matches | Missing Debian source versions |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| App | 192 | 102 | 1 | 0 | 0 |
+| Gateway | 98 | 46 | 0 | 0 | 0 |
+| Reference | 98 | 46 | 0 | 0 | 0 |
+| Terminal | 97 | 37 | 0 | 0 | 0 |
+| PostgreSQL | 160 | 112 | 0 | 0 | 0 |
+
+These are scanner package findings, including repeated source advisories across related binary packages. The [44 distinct advisory IDs](alpha-vulnerability-review.md) require their own component and input-path review. The native source manifest SHA-256 is `2606e282ad35e481112fdd64c1756c83df43efac866a5cb9265fb5242d9a8e21`. Collection success and zero missing download versions do not approve licenses, source completeness or vulnerability exceptions. All five distribution records remain unapproved.
+
+Older source archive integrity review subsequently completed for all five images: app 93 source packages/208 descriptor assets, gateway and reference 71/159 each, terminal 71/158, and PostgreSQL 99/218. Their archive hashes and every recorded source descriptor size/hash matched. The Asterisk, terminal and Go build-source archives and all 34 Python/runtime archive hashes also matched their recorded inputs. This extends the older-tuple integrity evidence; it does not transfer approval to the later images or replace final notice/source review.

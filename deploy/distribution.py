@@ -16,10 +16,12 @@ if __package__:
     from .alpha_manifest import sha256
     from .build_candidate import raw_manifest
     from .init_lab import ROOT
+    from .runtime_presence import collect as runtime_presence
 else:
     from alpha_manifest import sha256
     from build_candidate import raw_manifest
     from init_lab import ROOT
+    from runtime_presence import collect as runtime_presence
 
 
 DEBIAN_SOURCES = r'''
@@ -127,6 +129,10 @@ def main():
             print(f"Collecting distribution evidence: {name}", flush=True)
             def asset(path):
                 record["assets"].append({"name": path.name, "sha256": sha256(path)})
+            presence = args.output / f"{name}.runtime-presence.json"
+            with presence.open("x", encoding="utf-8") as target:
+                json.dump(runtime_presence(ref, candidate['source_commit']), target, indent=2)
+            asset(presence)
             spdx = args.output / f"{name}.spdx.json"
             subprocess.run([args.syft, "scan", "docker:" + ref, "-o", "spdx-json=" + str(spdx)], capture_output=True, check=True, timeout=600)
             data = json.loads(spdx.read_text(encoding="utf-8"))

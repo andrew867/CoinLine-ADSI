@@ -85,7 +85,7 @@ jobs:
       - name: Exercise ARI recreation after real calls
         if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
         run: |
-          python tests/live_ari_restart.py --project coinline-adsi --cycles 8
+          python tests/live_ari_restart.py --project coinline-adsi --cycles 20 --observe-dtmf
       - name: Show service state after failure
         if: failure()
         run: |

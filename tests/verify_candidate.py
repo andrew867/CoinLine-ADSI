@@ -114,7 +114,7 @@ def main():
         python("resident_persistence", "live_resident.py")
         python("load_100_calls", "load_lab.py")
         python("concurrent_capacity", "live_capacity.py")
-        python("ari_recreation", "live_ari_restart.py", "--project", args.project, "--cycles", "8")
+        python("ari_recreation", "live_ari_restart.py", "--project", args.project, "--cycles", "8", "--observe-dtmf")
         if args.external_bank_source:
             python("external_synthetic_bank", "live_shadybank_external.py", "--candidate", str(candidate),
                    "--project", args.project, "--env-file", str(envfile),

@@ -13,3 +13,17 @@ The clean Linux [candidate baseline run](https://github.com/andrew867/CoinLine-A
 The [Linux verification run at `ad37f50`](https://github.com/andrew867/CoinLine-ADSI/actions/runs/46392185683) reproduced the failure after database recovery and synthetic banking. Application startup completed, then ARI logged `TimeoutError` twice in the `connect` phase. The database and gateway remained healthy; the gateway CLI still listed the application. This narrows the symptom to ARI connection or registration, but does not identify the lock, socket or teardown operation responsible.
 
 Disposable CI stacks can now opt into a separate, bounded debugger helper on failure. It attaches only to the selected gateway, collects ordered function names per thread, then detaches. Reports discard arguments, memory addresses, thread identifiers and source paths. This helper is absent from runtime images and has no network. It is diagnostic instrumentation, not a fix. A failed attachment is reported as unavailable and does not count as causal evidence. No reply, readiness or reconnection deadline is extended.
+
+## Device-state teardown evidence
+
+The separate [diagnostic run at `47370f6`](https://github.com/andrew867/CoinLine-ADSI/actions/runs/46426104072) repeated the existing subscribe-all DTMF observer before each actual app recreation. Three recreations and subsequent InfoLine calls passed; the fourth recreation failed readiness. Database readiness and ARI channel REST remained available, liveness returned 200, readiness returned 503, and app logs recorded connect-phase timeouts. The gateway still reported the application and no active channels.
+
+The bounded CI debugger captured these simultaneous ordered function paths:
+
+- Teardown: `session_reset`, `session_unregister_apps`, `stasis_app_unregister`, `unsubscribe_device_state`, `remove_device_state_subscription`, `stasis_unsubscribe_and_join`, `stasis_subscription_join`, condition wait.
+- Device-state dispatch: `device_state_cb`, `send_device_state`, `stasis_app_send`, `app_send`, `ari_websocket_send_event`, mutex wait.
+- New registration: `session_create`, `session_register_apps`, `stasis_app_register`, `app_update`, `app_send`, `ari_websocket_send_event`, mutex wait.
+
+This is observed evidence for the device-state teardown class described in the upstream report, not merely a similar error string. Object identities were intentionally discarded, so the retained report does not prove pointer equality between locks. A separate matched experiment keeps one immutable image set, fresh gateway lifetimes and the original observer case to distinguish the trigger from intervening gateway restarts. Its controls remain pending.
+
+The focused release change removes `res_stasis_device_state` from the gateway module allowlist. CoinLine uses channel/bridge/media events, not ARI device-state resources; this module is absent from the required dependencies of the selected channel API and no application device-state subscription is used. This avoids installing an unused event-source teardown path without patching Asterisk or changing the protocol. The subscribe-all DTMF test remains intact, and repeated recreation now runs that observer before every cycle. Original verification, matched controls and fixed-image regression must pass before WP06 closes. No success is inferred from the module edit alone.

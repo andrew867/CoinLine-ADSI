@@ -10,7 +10,6 @@ res_ari_model
 res_http_websocket
 res_stasis
 res_stasis_answer
-res_stasis_device_state
 res_stasis_playback
 res_stasis_recording
 res_stasis_snoop

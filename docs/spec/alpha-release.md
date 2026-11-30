@@ -31,7 +31,7 @@ The IDs below are stable. The [alpha verification plan](../test/alpha-release.md
 | --- | --- | --- |
 | AR01 | M | Freeze an immutable input tuple, record source revisions, toolchain and dependency identities, and publish a versioned pre-release with only approved artifacts. |
 | AR02 | M | Deliver runnable Linux containers and a verified quickstart from an empty checkout; include the standalone terminal and supported profiles without requiring a fresh Asterisk source build on every installation. |
-| AR03 | M | Verify the artifact inventory, third-party licenses, corresponding source as applicable, SBOM, provenance, immutable digests and public credential/data-sanitization status before publishing. |
+| AR03 | M | Verify the artifact inventory, third-party licenses and accompanying notices, corresponding source as applicable, SBOM, provenance, immutable digests and public credential/data-sanitization status before publishing. Include native code embedded in language-package wheels and preserve unresolved coverage as a release blocker. |
 | AR04 | M | Enforce release gates against the exact tagged commit and candidate image digests. Separate read-only verification from publishing and deployment; an unsuccessful candidate must not become a release. |
 | AR05 | M | Provide secure local defaults, authenticated standard SIP, internal-only management and database services, validated configuration, unique deployment credentials, scoped isolation and no public call routing. |
 | AR06 | M | Preserve T01-T09, especially real native-Asterisk comparison T09 and stale D1 T04-A; disarm unconfirmed input, terminate safely, and retain separate profile evidence. |

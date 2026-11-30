@@ -10,6 +10,11 @@ from urllib.parse import urlsplit
 
 import httpx
 
+if __package__:
+    from .wheel_sources import collect as collect_native
+else:
+    from wheel_sources import collect as collect_native
+
 
 def download(client, url, target, expected=None):
     if urlsplit(url).hostname not in ("files.pythonhosted.org", "www.python.org"):
@@ -63,7 +68,11 @@ def main():
                                   **download(client, url, args.output / f"Python-{version}.tar.xz")})
     with (args.output / "source-manifest.json").open("x", encoding="utf-8") as output:
         json.dump(report, output, indent=2)
+    native = collect_native(args.image, args.output / 'native', report)
     print(f"Collected {len(report['assets'])} Python source archives; missing {len(report['missing'])}.")
+    print(f"Collected {len(native['assets'])} native source identities; missing notices {len(native['missing'])}.")
+    if report['missing'] or native['missing']:
+        raise SystemExit('Source and notice collection is incomplete; review retained manifests.')
 
 
 if __name__ == "__main__":

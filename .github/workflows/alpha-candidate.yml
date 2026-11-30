@@ -1,0 +1,49 @@
+name: Verify alpha candidate digests
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'deploy/**'
+      - 'compose*.yaml'
+      - 'service/**'
+      - 'terminal-emu/**'
+      - 'web/**'
+      - 'tests/**'
+      - '.github/workflows/alpha-candidate.yml'
+permissions:
+  contents: read
+jobs:
+  standard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Prepare isolated candidate environment
+        run: |
+          python -m pip install -r service/requirements.txt
+          python tests/check_design.py
+          PYTHONPATH=service python -m unittest discover -s tests
+          docker run -d --name alpha-candidate-registry -p 127.0.0.1:25000:5000 registry:2
+          mkdir -p build/candidate
+      - name: Build committed source and record immutable digests
+        run: python deploy/build_candidate.py --registry 127.0.0.1:25000/coinline-adsi-alpha --output build/candidate/candidate.json --profiles standard
+      - name: Prepare Chromium
+        working-directory: web
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Install and verify exact digests
+        run: |
+          python tests/verify_candidate.py --candidate build/candidate/candidate.json --project coinline-adsi-ci-alpha --env-file build/candidate/.env.candidate --report build/candidate/verification.json --browser
+      - name: Record candidate evidence only
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: coinline-unqualified-alpha
+          path: |
+            build/candidate/candidate.json
+            build/candidate/*.modules.txt
+            build/candidate/*.packages.txt
+            build/candidate/*.python.txt
+            build/candidate/verification.json
+          if-no-files-found: warn

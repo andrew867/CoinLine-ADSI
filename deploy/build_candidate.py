@@ -32,6 +32,7 @@ BUILD = {
 }
 MODULE_COMPONENTS = {"gateway", "reference", "gateway_emu", "gateway_co_lan", "gateway_native"}
 PLATFORM = "linux/amd64"
+POSTGRES = "docker.io/library/postgres@sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7"
 
 
 def command(*argv, capture=False):
@@ -97,6 +98,22 @@ def record(ref: str, revision: str, component: str, directory: Path) -> dict:
     return result
 
 
+def inventory(ref: str, component: str, directory: Path) -> list[dict]:
+    commands = {"packages": ("dpkg-query", "-W", "-f", "${binary:Package}\t${Version}\n")}
+    if component == "app":
+        commands["python"] = ("python", "-m", "pip", "--disable-pip-version-check", "freeze")
+    assets = []
+    for kind, (entrypoint, *args) in commands.items():
+        listing = command("docker", "run", "--rm", "--entrypoint", entrypoint, ref, *args, capture=True).stdout
+        if not listing.strip():
+            raise ValueError("Runtime inventory is empty.")
+        asset = directory / f"{component}.{kind}.txt"
+        with asset.open("x", encoding="utf-8", newline="\n") as output:
+            output.write("\n".join(sorted(listing.splitlines())) + "\n")
+        assets.append({"name": asset.name, "sha256": sha256(asset)})
+    return assets
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--registry", required=True, help="127.0.0.1:PORT/local-namespace")
@@ -114,6 +131,7 @@ def main():
         raise ValueError("Invalid source revision.")
     needed = {"app", "gateway", "terminal", "reference", *(PROFILES[profile][1] for profile in args.profiles)}
     components = {}
+    inventories = {}
     for component in BUILD:
         if component not in needed:
             continue
@@ -130,16 +148,17 @@ def main():
         command("docker", "push", tag)
         ref = repository_digest(tag)
         components[component] = record(ref, commit, component, args.output.parent)
+        inventories[component] = inventory(ref, component, args.output.parent)
         print(f"Recorded candidate component {component}.", flush=True)
 
-    command("docker", "pull", "--platform", PLATFORM, "postgres:17-bookworm")
-    postgres = repository_digest("postgres:17-bookworm")
-    components["postgres"] = record(postgres, postgres.split("@", 1)[1], "postgres", args.output.parent)
+    command("docker", "pull", "--platform", PLATFORM, POSTGRES)
+    components["postgres"] = record(POSTGRES, POSTGRES.split("@", 1)[1], "postgres", args.output.parent)
+    inventories["postgres"] = inventory(POSTGRES, "postgres", args.output.parent)
     migration_files = sorted((ROOT / "service/coinline_adsi/migrations").glob("*.sql"))
     schema_identity = hashlib.sha256("\n".join(f"{path.name}:{sha256(path)}" for path in migration_files).encode()).hexdigest()
     candidate = {"candidate_version": 1, "candidate_only": True, "source_commit": commit,
                  "created_utc": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
-                 "profiles": sorted(set(args.profiles)), "components": components,
+                 "profiles": sorted(set(args.profiles)), "components": components, "runtime_inventory": inventories,
                  "compose": {"files": {name: sha256(ROOT / name) for name in sorted(COMPOSE_FILES)},
                              "compose_minimum": "2.24.4", "python_minimum": "3.11",
                              "schema_version": f"sha256:{schema_identity}", "graph_version": 1}}

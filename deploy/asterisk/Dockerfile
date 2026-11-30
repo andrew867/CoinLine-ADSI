@@ -1,4 +1,4 @@
-FROM debian:bookworm-slim AS source
+FROM debian:bookworm-slim@sha256:abd67ffcfa541b485a3dff59865ab629aa048a6c613e639d36e7456b0b229241 AS source
 ARG ASTERISK_VERSION=22.12.0
 ARG ASTERISK_SHA256=f8b2ba98aac6c4ff3376bc0a2868bea6ed577ca684efb7ec739ae6e8ce6e35e2
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -30,7 +30,7 @@ FROM source AS source-co-lan
 COPY --chmod=755 deploy/asterisk/build-co-lan.sh /build/
 RUN /build/build-co-lan.sh
 
-FROM debian:bookworm-slim AS runtime
+FROM debian:bookworm-slim@sha256:abd67ffcfa541b485a3dff59865ab629aa048a6c613e639d36e7456b0b229241 AS runtime
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates libedit2 libjansson4 libsqlite3-0 libssl3 libxml2 libuuid1 \
     && useradd --system --uid 10001 --home-dir /var/lib/asterisk asterisk \

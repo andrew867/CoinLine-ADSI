@@ -51,8 +51,9 @@ For pre-release qualification, `deploy/build_candidate.py` builds from a clean, 
 | --- | --- |
 | Pull request and main | `ci.yml` checks documentation, fixtures, Python and C++ tests, builds the lab, runs SIP and browser scenarios and verifies optional native modules. |
 | Scheduled | `ci.yml` repeats verification and runs capacity and resident persistence exercises. |
-| Release tag | `release.yml` builds, qualifies and publishes app and gateway images with SBOM and provenance, then records their digests. |
-| Environment promotion | `promote.yml` selects a published digest pair, runs a deployment smoke check and provides rollback on failure. The target runner and environment must be provisioned. |
+| Candidate | `alpha-candidate.yml` builds a standard candidate in a loopback registry, starts the pinned images in a fresh project, runs real SIP and browser verification and uploads only the unqualified manifest, module lists and result summary. |
+| Release | `release.yml` is manual only. It rejects an unqualified candidate and requires a successful separate approval run for the exact source and tag, all required cases, hashed release assets and the already-staged registry digests. It does not rebuild. The approval workflow, distribution review and exact registry transfer remain release gates. |
+| Environment promotion | Automated promotion is held until the verified backup, rollback and canary acceptance gates are satisfied. The old two-image promotion could not validate the complete manifest or schema compatibility. |
 
 Action references are pinned to reviewed commit SHAs. Use branch protection and required checks on `main`. Give untrusted pull requests no deployment secrets or publish credentials. Hardware qualification and live-provider activation have their own evidence requirements, independent of fixture verification. Release publishing and deployment require their respective target environments to be provisioned.
 

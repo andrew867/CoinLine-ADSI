@@ -1,17 +1,17 @@
-FROM node:22-bookworm-slim AS web
+FROM node:22-bookworm-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb AS web
 WORKDIR /web
 COPY web/package*.json ./
 RUN npm ci
 COPY web/ ./
 RUN npm run build
 
-FROM python:3.13-slim-bookworm
+FROM python:3.13-slim-bookworm@sha256:f0fa218d5b06f9b9235024fa061cde2cb141f726de52134471053d2d9b5324a3
 RUN apt-get update && apt-get install -y --no-install-recommends espeak-ng \
     && useradd --system --uid 10002 --home-dir /opt/coinline coinline \
     && install -d -o coinline -g coinline /var/lib/coinline/providers
 WORKDIR /opt/coinline
-COPY service/requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+COPY service/requirements.txt service/requirements.lock ./
+RUN pip install --no-cache-dir -r requirements.txt -c requirements.lock && pip check
 COPY service/coinline_adsi ./coinline_adsi
 COPY fixtures ./fixtures
 COPY docs/spec/graph.schema.json ./graph.schema.json

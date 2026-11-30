@@ -1,4 +1,4 @@
-FROM debian:bookworm-slim AS build
+FROM debian:bookworm-slim@sha256:abd67ffcfa541b485a3dff59865ab629aa048a6c613e639d36e7456b0b229241 AS build
 ARG PJPROJECT_VERSION=2.16
 RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential ca-certificates curl libspandsp-dev=0.0.6+dfsg-2+b1 libssl-dev nlohmann-json3-dev pkg-config
@@ -14,7 +14,7 @@ COPY terminal-emu/*.cpp terminal-emu/*.hpp ./
 RUN c++ -std=c++20 -O2 -Wall -Wextra -Werror main.cpp terminal.cpp -o terminal-emu \
     $(pkg-config --static --cflags --libs libpjproject spandsp)
 
-FROM debian:bookworm-slim
+FROM debian:bookworm-slim@sha256:abd67ffcfa541b485a3dff59865ab629aa048a6c613e639d36e7456b0b229241
 RUN apt-get update && apt-get install -y --no-install-recommends libspandsp2=0.0.6+dfsg-2+b1 libssl3 libstdc++6 \
     && useradd --system --uid 10003 terminal \
     && install -d -o terminal -g terminal /var/lib/terminal

@@ -93,7 +93,7 @@ services:
     networks: [data]
 
   db:
-    image: ${ADSI_POSTGRES_IMAGE:-postgres:17-bookworm}
+    image: ${ADSI_POSTGRES_IMAGE:-docker.io/library/postgres@sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7}
     environment:
       POSTGRES_DB: coinline
       POSTGRES_USER: postgres

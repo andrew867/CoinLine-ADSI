@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 
-const settings = Object.fromEntries(readFileSync("../.env", "utf8").trimEnd().split(/\r?\n/).map((line) => {
+const settings = Object.fromEntries(readFileSync(process.env.ADSI_ENV_FILE || "../.env", "utf8").trimEnd().split(/\r?\n/).map((line) => {
   const separator = line.indexOf("=");
   return [line.slice(0, separator), line.slice(separator + 1)];
 }));

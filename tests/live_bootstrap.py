@@ -4,6 +4,7 @@ import argparse
 import os
 from pathlib import Path
 import signal
+import socket
 import subprocess
 import sys
 import time
@@ -119,13 +120,12 @@ def main():
                 except subprocess.TimeoutExpired:
                     process.terminate()
                     process.wait(timeout=10)
-            with httpx.Client(base_url=f"http://127.0.0.1:{args.terminal_port}", timeout=1, trust_env=False) as client:
-                try:
-                    client.get("/")
-                except httpx.ConnectError:
-                    pass
-                else:
-                    raise AssertionError("The test's handset controller still listens after teardown.")
+            # Probe the TCP listener, not HTTP response timing. Windows can
+            # report a connection timeout instead of immediate refusal when
+            # the listener has closed; a successful connection is a failure.
+            with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+                probe.settimeout(2)
+                assert probe.connect_ex(("127.0.0.1", int(args.terminal_port))) != 0, "The handset controller still listens after teardown."
 
     verify_handset()
     subprocess.run([*compose, "stop", "app", "gateway", "db"], cwd=ROOT, check=True)

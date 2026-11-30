@@ -82,8 +82,8 @@ An OIDC-enabled console uses `ADSI_OIDC_OPERATOR_SUBJECTS` as a JSON map of prov
 
 ## Recovery and GitHub
 
-Use `bash deploy/backup.sh <new-backup.age> <recipient>` with an installed `age` CLI. Run `bash deploy/restore-check.sh <backup.age> <identity-file>` to restore into a newly created verification database. Protect the database backup and the private enrollment encryption key independently.
+Use the [alpha recovery procedure](alpha-recovery.md) for a consistent encrypted snapshot of the standard laboratory and a fresh-volume restore, including configuration, provider quotas and resident state. Protect its recovery key separately. The older `backup.sh` and `restore-check.sh` commands cover PostgreSQL only and do not establish complete application recovery.
 
-Run `bash tests/rehearse-promotion.sh` with a Docker Engine using the containerd image store and the lab images already built. The rehearsal creates a separate Compose project and database. It promotes local images by digest, induces a failed SIP canary, restores the earlier digest pair and checks another real call.
+Run `python tests/live_recovery.py --candidate <candidate.json> --project <idle-synthetic-project> --env-file <project-env> --output <new-ignored-directory> --browser` for the isolated recovery and failed-canary rehearsal. It uses the selected immutable image set, restores into unused volumes, checks an actual call and browser, and verifies recovery after invalid configuration and a deliberately failing image. Automated shared-environment promotion remains held pending the release decision.
 
 The workflows in `.github/workflows/` verify changes, build release images with SBOM and provenance, and qualify those exact digests in the lab. The release workflow attaches the qualified digest pair to the GitHub release. Promotion selects that release and expects a dedicated Linux deployment runner with Docker, GitHub CLI, jq, a provisioned lab smoke client and environment protection. See [delivery requirements](operations.md).

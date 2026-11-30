@@ -80,6 +80,8 @@ def main():
     os.environ.update(COMPOSE_PROJECT_NAME=args.project, COMPOSE_ENV_FILES=str(args.env_file.resolve()), COMPOSE_FILE=str(ROOT / "compose.yaml"))
     report = {"candidate_sha256": recovery.sha256(args.candidate), "source_commit": lab.commit, "candidate_only": True, "results": {}}
     source_port = config["ADSI_WEB_PORT"]
+    env = {**lab.environment, "ADSI_FDM_ENABLE": "1"}
+    subprocess.run([*lab.compose, "up", "-d", "--no-deps", "--no-build", "--wait", "app"], cwd=ROOT, env=env, check=True)
     with httpx.Client(base_url=f"http://127.0.0.1:{source_port}/api/v1", headers={"X-Coinline-CSRF": "request"}, timeout=10, trust_env=False) as api:
         api.post("/session", json={"password": config["ADSI_ADMIN_PASSWORD"]}).raise_for_status()
         graph = json.loads((ROOT / "fixtures/apps/weather.graph.json").read_text())
@@ -91,8 +93,6 @@ def main():
         feature = api.get("/features").raise_for_status()
         api.put("/features", headers={"If-Match": feature.headers["etag"]}, json={"text": "RECOVERY RESIDENT", "version": 9, "approved": True}).raise_for_status()
     # Use the implemented FDM download rather than planting a resident JSON file.
-    env = {**lab.environment, "ADSI_FDM_ENABLE": "1"}
-    subprocess.run([*lab.compose, "up", "-d", "--no-deps", "--no-build", "--wait", "app"], cwd=ROOT, env=env, check=True)
     lab.run("run", "--rm", "-T", "--no-deps", "terminal-emu", "gateway", "fdm")
     assert json.loads(lab.run("run", "--rm", "-T", "--no-deps", "terminal-emu", "resident")) == {"idle_display": "RECOVERY RESIDENT", "version": 9}
     lab.run("exec", "-T", "app", "python", "-c", SEED)
@@ -148,6 +148,23 @@ def main():
         handset.press("0")
         assert handset.process.wait(timeout=20) == 0
     report["results"]["failed_config_canary_and_recovered_call"] = "PASS"
+    broken = args.project + "-recovery-broken-app"
+    dockerfile = f'FROM {restored.images["ADSI_APP_IMAGE"]}\nCMD ["python", "-c", "raise SystemExit(42)"]\n'
+    subprocess.run(["docker", "build", "-t", broken, "-f", "-", "."], input=dockerfile.encode(), cwd=ROOT,
+                   capture_output=True, check=True, timeout=180)
+    failure = subprocess.run([*restored.compose, "up", "-d", "--no-deps", "--no-build", "--force-recreate", "--wait", "app"],
+                             cwd=ROOT, env={**restored.environment, "ADSI_APP_IMAGE": broken}, capture_output=True, timeout=90)
+    assert failure.returncode != 0, "Broken image canary unexpectedly passed."
+    restored.run("up", "-d", "--no-deps", "--no-build", "--force-recreate", "--wait", "app")
+    assert restored.container("app")["Config"]["Image"] == restored.images["ADSI_APP_IMAGE"]
+    assert restored.container("gateway")["Config"]["Image"] == restored.images["ADSI_GATEWAY_IMAGE"]
+    assert restored.container("db")["Id"] == db_id
+    with terminal("6501") as handset:
+        handset.display("RECOVERED ALPHA")
+        time.sleep(.8)
+        handset.press("0")
+        assert handset.process.wait(timeout=20) == 0
+    report["results"]["failed_image_canary_and_digest_rollback"] = "PASS"
     entries = recovery.unseal(archive.read_bytes(), key.read_bytes())
     saved = json.loads(entries["record.json"])
     age = (datetime.now(timezone.utc) - datetime.fromisoformat(saved["created_utc"])).total_seconds()

@@ -22,8 +22,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--project", required=True)
     parser.add_argument("--cycles", type=int, choices=range(1, 21), default=8)
-    parser.add_argument("--observe-dtmf", action="store_true",
-                        help="Repeat the existing subscribe-all DTMF observer before each recreation")
+    parser.add_argument("--dtmf-condition", choices=('original', 'matched-observer', 'matched-control'))
+    parser.add_argument("--observer-reports", type=Path)
     args = parser.parse_args()
     if not re.fullmatch(r"[a-z0-9][a-z0-9_-]*", args.project):
         parser.error("Supply a named disposable Compose project.")
@@ -73,8 +73,11 @@ def main():
             mode = "demo" if cycle % 2 == 0 else "disabled"
             previous = identifier("app")
             try:
-                if args.observe_dtmf:
-                    subprocess.run([sys.executable, str(ROOT / "tests/live_dtmf.py")], cwd=ROOT,
+                if args.dtmf_condition:
+                    options = ["--condition", args.dtmf_condition]
+                    if args.observer_reports:
+                        options += ["--report", str(args.observer_reports / f"observer-{cycle+1:02}.json")]
+                    subprocess.run([sys.executable, str(ROOT / "tests/live_dtmf.py"), *options], cwd=ROOT,
                                    check=True, timeout=120)
                 command("up", "-d", "--no-deps", "--no-build", "--force-recreate", "--wait", "app", mode=mode)
                 assert identifier("app") != previous

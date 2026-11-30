@@ -7,6 +7,7 @@ The purpose of this program is to turn the working CoinLine ADSI laboratory into
 - [Baseline readiness review, 29 November 2026](../status/alpha-readiness-2026-11-29.md)
 - [Requirement-to-test and work-package traceability ledger (CSV)](alpha-traceability.csv)
 - [Alpha feature freeze and coordination contract](alpha-feature-freeze.md)
+- [Demo artifact, initialization and media intake contract](alpha-demo-intake.md)
 
 ## Release strategy
 

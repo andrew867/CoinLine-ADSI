@@ -35,3 +35,19 @@ Candidate `ccefe4d8c350c87886397de227925731581452a8` was examined using checksum
 The PostgreSQL match is the upstream image's demonstration snakeoil TLS key. No user credential was found in that match. The reviewed packaging change removes those exact demonstration key/certificate files from the derived image, applies available Debian runtime updates and pins remediated Authlib/cryptography and packaging tools. The app gains console license texts, and the gateway/terminal gain their explicit upstream license files. These new images must be rebuilt and rescanned before the table can be replaced with their results.
 
 The [third-party distribution notes](../../THIRD-PARTY.md) describe the source and notice materials. A release cannot pass using a collector report that still says `distribution_approved: false`; the full release validator checks that the reviewed source/digest set matches and contains no unresolved findings. Final Debian/Python/native source coverage and dispositions remain open until their exact artifacts are collected and reviewed.
+
+## Remediated candidate collection
+
+The [clean Linux candidate run](https://github.com/andrew867/CoinLine-ADSI/actions/runs/46392185692) completed all collection stages at tested merge revision `dfbcf6baf76afc6ed0cdf1dc47b38e21b0d940b2`. Its 25 selected standard checks passed, including six recovery scenarios and actual rollback from a failing app image. The downloaded candidate JSON, verification report and component identities agree; 15 downloaded SBOM, provenance and scan assets match their recorded review hashes. Larger source archives and notice coverage still require review, so collection success is not distribution approval.
+
+| Image | SBOM packages | High/critical package findings | Findings with an available fix | Secret matches | Missing Debian source versions |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| App | 184 | 45 | 1 | 0 | 0 |
+| Gateway | 98 | 46 | 0 | 0 | 0 |
+| Reference | 98 | 46 | 0 | 0 | 0 |
+| Terminal | 97 | 37 | 0 | 0 | 0 |
+| PostgreSQL | 160 | 138 | 26 | 0 | 0 |
+
+The collector reports corresponding Debian source downloads for every installed source-package version and exported Asterisk/terminal build trees. It collected 34 published Python/runtime source archives, but could not identify a unique source distribution for `psycopg-binary` 3.3.3. That binary wheel and its bundled native dependencies need an explicit source/notice resolution; the missing entry is not waived.
+
+The app's remaining fixable match is an older setuptools record analyzed from SBOM material, while the filesystem package record and independent SPDX inventory identify installed setuptools 84.2.1. This discrepancy needs a recorded source/file disposition, not an automatic ignore. The PostgreSQL fixable matches are attributed to the Go standard library in the inherited `gosu` executable. Review actual code reachability or rebuild the same helper with a remediated pinned toolchain and corresponding notices/source, then rerun the image and recovery gates. No exploitability conclusion or approved vulnerability exception has been recorded. All five collector records remain unapproved.

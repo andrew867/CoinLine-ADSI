@@ -1,6 +1,6 @@
 # Alpha WP06: ARI application recreation qualification
 
-**Status: device-state teardown failure reproduced with stacks; focused module fix and matched controls remain under qualification.**
+**Status: device-state teardown reproduced; module-loading mitigation passed the controlled original workflow. Final release-candidate recovery remains required.**
 
 The original [CI failure](https://github.com/andrew867/CoinLine-ADSI/actions/runs/46302872782/attempts/1) occurred when recreating the app in demo-bank mode after ordinary synthetic bank calls. The app logged ARI `TimeoutError`; the gateway and database were healthy, and the gateway CLI still listed the Stasis application. These observations do not identify the cause. An [upstream Asterisk ARI teardown report](https://github.com/asterisk/asterisk/issues/2170) describes a potentially related class of failure on a different version and configuration; it is not established as the cause in CoinLine.
 
@@ -27,3 +27,22 @@ The bounded CI debugger captured these simultaneous ordered function paths:
 This is observed evidence for the device-state teardown class described in the upstream report, not merely a similar error string. Object identities were intentionally discarded, so the retained report does not prove pointer equality between locks. A separate matched experiment keeps one immutable image set, fresh gateway lifetimes and the original observer case to distinguish the trigger from intervening gateway restarts. Its controls remain pending.
 
 The focused release change removes `res_stasis_device_state` from the gateway module allowlist. CoinLine uses channel/bridge/media events, not ARI device-state resources; this module is absent from the required dependencies of the selected channel API and no application device-state subscription is used. This avoids installing an unused event-source teardown path without patching Asterisk or changing the protocol. The subscribe-all DTMF test remains intact, and repeated recreation now runs that observer before every cycle. Original verification, matched controls and fixed-image regression must pass before WP06 closes. No success is inferred from the module edit alone.
+
+## Controlled result
+
+The [three-case baseline experiment](https://github.com/andrew867/CoinLine-ADSI/actions/runs/46427328205) retained one immutable app/database/gateway set and fresh equivalent gateway lifetimes per case. Both the no-observer control and explicitly closed subscribe-all observer completed 20 recreations and subsequent InfoLine calls. The original observer workflow failed after 10 successful recreations with the same teardown and event-send stacks. Observer presence alone therefore does not explain the intermittent trigger.
+
+The [four-case controlled experiment](https://github.com/andrew867/CoinLine-ADSI/actions/runs/46428230932), source `4d216414124821ae639f57e8379b909dacb98fe2`, then produced:
+
+| Condition | Device-state module loaded | Successful recreations and subsequent InfoLine calls | Final readiness |
+| --- | --- | ---: | --- |
+| No event observer | Yes | 20 | 200 |
+| Subscribe-all observer with observed client closure | Yes | 1, then failure | 503 |
+| Original observer workflow | Yes | 1, then failure | 503 |
+| Original workflow with module-loading change only | No | 20 | 200 |
+
+Every case preserved its gateway container and start time throughout the recreations. Both failing cases retained healthy database/gateway dependencies, process liveness and ARI REST, but the same device-state teardown/event-send waits blocked replacement registration. The variant changed only the module-loading allowlist. The test compared SHA-256 values for the Asterisk executable and every module shared object and found them identical; app and database image IDs also remained identical. All observer exchanges recorded the actual sent and received DTMF vectors and client closure state. No deadline or assertion changed. The diagnostic job intentionally remains failed because its baseline cases failed.
+
+The baseline gateway image ID was `sha256:b07de01f7c790b6e3cf240c3818c8871d0322917765cd56c993d13554a577045`; the loading-only variant was `sha256:b92c2e0fa73ab00b09bff0d784a66e1746285755dc3c0f8b655ffc43d07a9f17`. Both used app `sha256:76346fb153e26830800d282807b6a028ab6e2fd452434ffd731b253e2c37d90b` and database `sha256:997ec168f657b2ef94d95a27787e06a17b149766e2dd9766812f26b9305217b4`. Artifact `15386310766` retains the sanitized case reports and exact candidate. Its aggregate report SHA-256 is `a21ffa6d7cca61f11233b8517812272b9540f7e638ada93e41bf43f0d8b2b077`.
+
+This demonstrates a causal mitigation for the reproduced failure path, not a repair of Asterisk's underlying locking implementation or proof of pointer identity. Release commit `76a846a` versions the same loading policy in `gateway.modules`; it is not a temporary diagnostic unload. The [regular verification at `0915cdd`](https://github.com/andrew867/CoinLine-ADSI/actions/runs/46429892524) passed its four jobs, including actual standard/SIP/resident workflows and native-mail/LAN inventory checks. The native-mail job checks loaded applications, dialplan and assets; it does not establish a physical mailbox dialogue. The regular pull-request run skips the separately dispatched 20-cycle recreation job. Final immutable-candidate checks and recovery are tracked separately and remain required before publication.

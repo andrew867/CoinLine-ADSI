@@ -60,8 +60,7 @@ jobs:
           python tests/check_admission.py
           python tests/live_dtmf.py
           python tests/live_api.py
-          python tests/live_sip_app.py
-          python tests/live_balance_demo.py
+          python tests/live_readiness.py --project coinline-adsi
           ADSI_SHADYBANK_MODE=demo docker compose up -d --no-deps --wait app
           docker compose exec -T app python - < tests/check_shadybank_lockout.py
           PYTHONPATH=service python tests/live_shadybank.py

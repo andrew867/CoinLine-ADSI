@@ -9,7 +9,7 @@ The root `compose.yaml` provides the Linux lab with synthetic data by default. S
 | Service or job | Default configuration |
 | --- | --- |
 | `gateway` | Publishes Asterisk SIP/RTP on the configured lab interface only. ARI and media WebSocket stay on the private network. Unknown endpoints and outbound dialing are denied by default. |
-| `app` | Serves API, UI artifacts, call coordination and scheduled providers. Ready after schema compatibility and gateway availability. Public health returns only coarse readiness. |
+| `app` | Serves API, UI artifacts, call coordination and scheduled providers. Ready after startup and ongoing gateway/database availability. `/health` is the Compose readiness probe; `/live` reports process liveness independently. Both expose only coarse booleans. |
 | `db` | Private PostgreSQL with persistent volume, readiness check and least-privilege service credentials. |
 | `migrate` | One-shot schema migration job, serialized with an advisory lock. Run it before readiness checks. Schema changes require a documented rollback or restored backup. |
 | `terminal-emu` | Optional software SIP handset in the `verify` profile. The local browser UI starts a terminal container on each dial using the `lab` SIP credentials. |
@@ -29,6 +29,10 @@ The Dockerfile pins Asterisk 22.12.0 and its archive checksum. Menuselect builds
 Omit unused channel drivers, codecs, dialplan applications and connectors. Disable unused built-in services, including AMI. Keep ARI and the WebSocket listeners on the private network. The image check compares compiled, packaged and loaded module inventories against each reviewed allowlist and fails on missing requirements or unexpected additions. Verify SIP admission, media, ADSI signaling, voice fallback and teardown with the runtime gateway. Verify T09 with the reference image.
 
 ## Health, backups and release evidence
+
+`GET /health` returns HTTP 200 with `{"ready":true}` only when the configured gateway is connected and a bounded, fresh connection to the configured PostgreSQL database can access the routes table. It returns 503 with `{"ready":false}` otherwise, without logging connection details. The independent connection does not compete for application-pool slots. Application-pool connections are checked on checkout so a stale socket from a database restart is discarded before a request uses it. `GET /live` returns HTTP 200 with `{"alive":true}` while the application can respond, including during a runtime dependency outage. Compose uses readiness, not liveness. This probe is not a complete schema migration compatibility test.
+
+In a disposable synthetic Compose project with the standalone terminal image built, run `python tests/live_readiness.py --project <project-name>` using its configured loopback web port. The test intentionally stops only that project's database, verifies HTTP 503 alongside liveness 200 and the Compose unhealthy state, restores the database, and verifies actual LAB, InfoLine and synthetic banking calls without recreating the app. Do not run it against a live or shared service.
 
 - Monitor call attempts and outcomes, ADSI negotiation and retry counts, bridge lifetime, provider age/failure, queue overflow, concurrent sessions and API errors. Group by low-cardinality profile and version. Use short-lived opaque session correlation. Keep high-cardinality caller and provider values out of logs and metrics.
 - Retain sanitized operational events for 30 days by default and audit events for 90, subject to deployment policy. Record audio only on an explicitly enabled synthetic lab route. Keep user recordings, unredacted media captures and provider responses out of released artifacts.

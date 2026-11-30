@@ -19,6 +19,7 @@ SERVICES_REVISION = UUID("d24a5017-450a-4c92-b477-87b1403ce424")
 SCREENPHONE_REVISION = UUID("f70ddf97-4a0d-4a05-a1f6-f67753dca52e")
 TRAVEL_REVISION = UUID("b13565a6-63a1-4cc6-94e8-943354cce258")
 HERE = Path(__file__).resolve().parent
+READINESS_TIMEOUT = 1.5
 
 
 class StoreError(RuntimeError):
@@ -71,8 +72,24 @@ async def migrate():
 
 class Store:
     def __init__(self):
+        self._dsn = connection_string()
         self.pool = AsyncConnectionPool(
-            connection_string(), min_size=1, max_size=8, open=False, kwargs={"row_factory": dict_row})
+            self._dsn, min_size=1, max_size=8, open=False, kwargs={"row_factory": dict_row},
+            # PostgreSQL can restart while the TCP connection is still pooled.
+            # Verify on checkout so the first post-recovery request cannot use a dead socket.
+            check=AsyncConnectionPool.check_connection)
+
+    async def ready(self) -> bool:
+        """Probe the configured database without waiting behind busy application queries."""
+        try:
+            # Bound the whole operation below the Compose HTTP probe deadline.
+            # A fresh connection cannot mistake an idle pooled socket for a live database.
+            async with asyncio.timeout(READINESS_TIMEOUT):
+                async with await psycopg.AsyncConnection.connect(self._dsn, autocommit=True) as connection:
+                    await connection.execute("SELECT 1 FROM routes LIMIT 0")
+            return True
+        except (psycopg.Error, OSError, TimeoutError):
+            return False
 
     async def _one(self, sql, parameters=()):
         async with self.pool.connection() as connection:

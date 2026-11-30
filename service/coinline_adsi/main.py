@@ -275,10 +275,17 @@ async def provider_error(request: Request, error: ProviderUnavailable):
 
 
 @app.get("/health")
-async def health():
-    gateway = app.state.gateway
-    ready = gateway is None or gateway.connected
+async def health(request: Request):
+    state = request.app.state
+    gateway, database = state.gateway, state.db
+    ready = (gateway is None or gateway.connected) and (database is None or await database.ready())
     return JSONResponse({"ready": ready}, status_code=200 if ready else 503)
+
+
+@app.get("/live")
+async def live():
+    # Process liveness is independent of the availability of external dependencies.
+    return {"alive": True}
 
 
 @app.websocket("/internal/media")

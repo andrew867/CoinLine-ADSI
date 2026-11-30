@@ -137,7 +137,7 @@ Use the following ledger at each tranche exit. The initial status is the baselin
 | --- | --- | --- |
 | G0 Scope and baseline | All | Feature scope frozen; the final release classification and immutable component tuple remain to be qualified |
 | G1 Artifacts and delivery (AT01-AT05) | All | Open; no published qualified alpha package observed |
-| G2 Operations and security (AT11-AT17) | All | Partial baseline; candidate recovery/readiness and resource gates open |
+| G2 Operations and security (AT11-AT17) | All | [PostgreSQL availability/recovery portion of AT12 passed](../status/alpha-wp05-readiness.md); remaining candidate recovery, ARI, migration and resource gates open |
 | G3 Standalone application (AT06-AT10, AT18-AT20) | All | Prior SIP and CI passes; expanded candidate traversal and no-live-data acceptance open |
 | G4 Optional features (AT21-AT23, AT28) | As advertised | Prior synthetic evidence, separate conditional qualification open; physical handsets unqualified |
 | G5 Coordinated integration (AT24-AT27) | Coordinated | Partial routing, failed native playout, failed paid control; hold integrated claim |

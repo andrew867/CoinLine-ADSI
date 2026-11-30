@@ -98,6 +98,7 @@ def main():
         python("console_api", "live_api.py")
         python("published_revision", "live_sip_app.py")
         python("database_stop_restore", "live_readiness.py", "--project", args.project)
+        python("gateway_stop_restore", "live_gateway_readiness.py", "--project", args.project)
         step("shadybank_demo_start", [*compose, "up", "-d", "--no-deps", "--no-build", "--wait", "app"],
              override={"ADSI_SHADYBANK_MODE": "demo"})
         step("shadybank_lockout", [*compose, "exec", "-T", "app", "python", "-"],
@@ -114,6 +115,9 @@ def main():
             step("browser_console", ["npx.cmd" if os.name == "nt" else "npx", "playwright", "test"], cwd=ROOT / "web")
         else:
             report["limitations"].append("Browser console test not selected.")
+        python("encrypted_recovery_and_canary", "live_recovery.py", "--candidate", str(candidate), "--project", args.project,
+               "--env-file", str(envfile), "--output", str(candidate.parent / "recovery"),
+               *(["--browser"] if args.browser else []))
         verify_services()
         report["results"]["final_image_identity"] = "PASS"
     finally:

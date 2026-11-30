@@ -48,5 +48,6 @@ jobs:
             build/candidate/*.python.txt
             build/candidate/source.tar.gz
             build/candidate/long-frame/vectors.json
+            build/candidate/recovery/report.json
             build/candidate/verification.json
           if-no-files-found: warn

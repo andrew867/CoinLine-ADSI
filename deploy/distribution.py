@@ -17,11 +17,13 @@ if __package__:
     from .build_candidate import raw_manifest
     from .init_lab import ROOT
     from .runtime_presence import collect as runtime_presence
+    from .kerberos_materials import collect as kerberos_materials
 else:
     from alpha_manifest import sha256
     from build_candidate import raw_manifest
     from init_lab import ROOT
     from runtime_presence import collect as runtime_presence
+    from kerberos_materials import collect as kerberos_materials
 
 
 DEBIAN_SOURCES = r'''
@@ -192,10 +194,13 @@ def main():
                 asset(source)
                 if record["missing_debian_sources"]:
                     record["blockers"].append("Exact Debian source versions are unavailable from the configured repository.")
+                if name in ('app', 'postgres'):
+                    for material in kerberos_materials(ref, ROOT, args.output, name):
+                        asset(material)
             record["blockers"].append("Exact corresponding-source and license coverage requires recorded review.")
         if args.sources:
             for name, dockerfile in (("asterisk", "deploy/asterisk/Dockerfile"), ("terminal", "terminal-emu/Dockerfile"),
-                                     ("gosu", "deploy/postgres/Dockerfile"), ("kerberos", "deploy/krb5/Dockerfile")):
+                                     ("gosu", "deploy/postgres/Dockerfile")):
                 directory = args.output / f"{name}-source"
                 subprocess.run(["docker", "build", "--platform", "linux/amd64", "-f", dockerfile, "--target", "source-export",
                                 "--output", f"type=local,dest={directory.resolve()}", "."], cwd=ROOT, capture_output=True, check=True, timeout=1800)

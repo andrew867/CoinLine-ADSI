@@ -1,0 +1,43 @@
+# Dependency disposition batch 1
+
+These are proposed decisions for five advisory IDs, with 19 per-image records. None is approved. Fourteen records support a narrowly scoped component-absence proposal; five retain an affected library. The original scanner findings remain recorded. Final release images require their own matching evidence.
+
+## Recorded tuple and evidence
+
+The inspected collection is [run 46476657737](https://github.com/andrew867/CoinLine-ADSI/actions/runs/46476657737), tested source `73c80026c67a138246fa4fc104ced0589042e0e6`. Candidate SHA-256 is `a20c5bba213c98c81f7c64dff8e7c7f3f58c4b52bae8fb593787e5e97554ac46`; collection SHA-256 is `97c997642b3be3eb35868f11fc759f21e2863561cdee0ea20b6424096e0b473d`. Its retained SBOM and runtime-presence bytes were checked against the collection hashes and joined to the exact candidate image and source. This is the standard Linux amd64 profile, not the later packaging candidate.
+
+| Image | Image digest | Runtime-presence report SHA-256 |
+| --- | --- | --- |
+| App | `sha256:1def7e0e97a44e15a1acb59ac0f6cd9a50ebc2fc9492bfe22c21f4cd6864475a` | `74909332a7299e7ff498b778561586f3111adf452f62e295493b2767b8fa08f0` |
+| Gateway | `sha256:b6dbe2dfeb51d92058b8194e78c91cdca2bfac7d7f8830ba4f9c2891c14a2e46` | `4b333c722093caca6bc3b39345101210644483c07bf7fd26cd778fead0647724` |
+| Reference | `sha256:62cce9d98656cb7f68041ed87af807a509eabafc4a2253993d545540a6f23375` | `99fbe35216f73320d017b95c66047695928c9ef6dab412ca5d8b1890b5a6683a` |
+| Terminal | `sha256:f80dafc77601546d57bae26f35a436c794dd08558896c54d2c69c6a31f359d6b` | `881649f18443c4a7e47c7813791953707991ee89e9f8c6063a04a1c8348243f2` |
+| PostgreSQL | `sha256:2154ceecfa9699f7650be5136df41b9a9b3912d7fdb676acf557721dfb8f8495` | `8d74a764317692d42dec9cc9ff42a12982081c2b66ec4b7eecd5d39f7546d7af` |
+
+The joined batch report SHA-256 is `be7792ee4fff1fac36a65da088d9d01425803388962dab31df077d45ad458552`. It records the original finding rows, matching SBOM hashes, observed packages/files and unapproved proposed state for every listed image. The first helper attempt failed Windows text decoding before producing a report; explicit UTF-8 corrected that read, with the initial failure retained.
+
+## Proposed per-image decisions
+
+| Advisory | Images with a recorded finding | Observed component and input boundary | Proposed decision and approval still required |
+| --- | --- | --- | --- |
+| CVE-2023-45853 | App, gateway, reference, terminal, PostgreSQL | Each has Debian `zlib1g` `1:1.2.13.dfsg-1+deb12u1`. No MiniZip file/package/SBOM match was found. The [Debian record](https://security-tracker.debian.org/tracker/CVE-2023-45853) identifies the affected MiniZip ZIP-writing function and states that these bookworm zlib binaries do not build that contrib component. | Propose unaffected attribution for these five Debian zlib binary findings. Approve only that subcomponent comparison, after confirming the final package/build inventory. This does not clear a separately bundled MiniZip or pyminizip implementation. If introduced, use the fixed supported MiniZip package or remediate that bundled copy and retest its ZIP-writing inputs. |
+| CVE-2026-16742 | App, gateway, reference, terminal, PostgreSQL | Systemd-derived packages are `252.39-1~deb12u2`; PostgreSQL includes additional systemd packages. No `systemd-homed` or `systemd-homework` file match or homed package was found. The [upstream advisory](https://github.com/systemd/systemd/security/advisories/GHSA-jm29-p7hh-vjhv) requires homed-managed user-record authentication. | Propose affected-component absence in each recorded image, not a package-wide systemd clearance. Approval requires final executable/package confirmation and preserving the profile without homed-managed users. Adding homed invalidates this proposal; select a supported fixed branch or reviewed backport before enabling it. |
+| CVE-2026-74860 | Gateway, reference, PostgreSQL | Each includes `libxml2` `2.9.14+dfsg-1.3~deb12u6`, but no `libxml2mod` file or Python-libxml2 package match. The [vendor record](https://security-tracker.debian.org/tracker/CVE-2026-74860) identifies a double-free in the Python SAX `attributeDecl` callback. | Propose affected Python-binding absence for these three findings. Approve only this callback-specific comparison after final file/package confirmation. The shared C library remains present and its other advisories remain open. If bindings are added, use a supported fix for the 2.15.3 change or reviewed backport, then test DTD/SAX parsing. |
+| CVE-2025-47273 | App | The exact SBOM identifies installed setuptools `84.2.1` and pip `26.3`; the scan retains a vendored setuptools `70.3.0` attribution. No `package_index` file match was found. [Upstream](https://github.com/pypa/setuptools/security/advisories/GHSA-5rjg-fvgr-3xxf) locates the defect in `PackageIndex` download naming and fixes it in 78.1.1. Pip's [versioned vendor list](https://github.com/pypa/pip/blob/26.3/src/pip/_vendor/vendor.txt) explains the older component attribution. | Propose absence of the affected implementation from the recorded vendored subset, while retaining the scan entry. Approval needs final installed-version, vendored-content and file confirmation. Do not downgrade the installed package or treat every older vendored setuptools identifier as fixed. Adding package-index download code requires a supported fixed implementation and its own verification. |
+| CVE-2026-54369 | App, gateway, reference, terminal, PostgreSQL | All five include `libacl1` `2.3.1-3`. The [Debian record](https://security-tracker.debian.org/tracker/CVE-2026-54369) concerns library pathname APIs used by privileged callers with attacker-controlled path components. Missing `setfacl` does not remove those APIs. | Remain affected-library-present in all five images. No absence proposal or privilege-boundary approval. Choose a supported ABI/caller remediation, or submit an evidence-backed limitation for the exact runtime and administrative paths. A read-only collection container does not describe the deployed service's privileges. |
+
+The file walk covers the documented installed-code directories and package/SBOM inventory. It is not a proof about arbitrary operator extensions, differently named copied binaries, unreviewed mounts or later images. The four absence proposals depend on the vendor's specific affected component plus this recorded inventory, rather than an empty executable search alone.
+
+## Included-library evidence and remediation choices
+
+An additional actual loader check used the earlier immutable `0915cdd0a790d39668db5d03b30adc6c6e0e84e7` images. Both `/usr/bin/cp` and `/usr/bin/tar` loaded `libacl.so.1` in all five. Report SHA-256 is `90bc0ea80825aaf4addf7590575da38f1a55ccfc5647950f9cce0e7f8f2e55aa`, with each image reference, source, command and raw-output hash retained. This rejects the assumption that ACL code exists only in `setfacl`; it does not establish a vulnerable privileged invocation or qualify the later tuple.
+
+The current recovery source authenticates its archive, requires an empty destination, rejects links/special entries and restores files through Python with bounded owners and modes. That is a source observation about one path, not runtime evidence for every PostgreSQL initializer, OS helper or operator command. A limited-profile ACL proposal still needs the final privileged callers, writable/mounted paths and startup/recovery behavior observed together.
+
+The available review choices are:
+
+1. For the four component-absence groups, approve or reject each image-specific proposal after its final evidence is present. Keep the source-package finding visible and record the precise affected component. No runtime change is needed merely to remove an unrelated package-level match.
+2. For ACL, select a supported package/caller update that handles the new 2.4.0 `acl_*_at()` ABI, or retain the release blocker while completing actual privilege/path evidence. Debian explicitly says this is not an individually backportable library patch. A library-only swap or mixed-suite install is not a verified repair.
+3. Keep present XML, Kerberos, SQLite and other library findings in their own batches. Existing loader evidence establishes real consumers; it cannot clear parser, client-authentication or database input paths. The [remediation plan](../plan/alpha-dependency-dispositions.md) records specific fix targets and affected workflow checks.
+
+Publication remains blocked until the individual decisions, final source/notices and exact release binding are approved. This batch changes no image, scan finding, timeout, admission rule or approval flag.

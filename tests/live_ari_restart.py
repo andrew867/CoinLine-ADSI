@@ -22,6 +22,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--project", required=True)
     parser.add_argument("--cycles", type=int, choices=range(1, 21), default=8)
+    parser.add_argument("--observe-dtmf", action="store_true",
+                        help="Repeat the existing subscribe-all DTMF observer before each recreation")
     args = parser.parse_args()
     if not re.fullmatch(r"[a-z0-9][a-z0-9_-]*", args.project):
         parser.error("Supply a named disposable Compose project.")
@@ -71,6 +73,9 @@ def main():
             mode = "demo" if cycle % 2 == 0 else "disabled"
             previous = identifier("app")
             try:
+                if args.observe_dtmf:
+                    subprocess.run([sys.executable, str(ROOT / "tests/live_dtmf.py")], cwd=ROOT,
+                                   check=True, timeout=120)
                 command("up", "-d", "--no-deps", "--no-build", "--force-recreate", "--wait", "app", mode=mode)
                 assert identifier("app") != previous
                 assert identifier("gateway") == gateway and identifier("db") == database

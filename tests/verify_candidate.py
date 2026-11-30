@@ -12,6 +12,7 @@ sys.path.insert(0, str(ROOT))
 from deploy.alpha_manifest import candidate_images, sha256
 from deploy.bootstrap import isolated_environment
 from deploy.init_lab import settings
+from candidate_diagnostics import collect
 
 
 def main():
@@ -57,6 +58,11 @@ def main():
             subprocess.run(command, cwd=cwd, env={**env, **(override or {})}, input=inputs, check=True)
         except (OSError, subprocess.CalledProcessError):
             report["results"][name] = "FAIL"
+            if "COMPOSE_PROJECT_NAME" in env:
+                try:
+                    report["failure_diagnostics"] = collect(compose, env, args.web_port)
+                except Exception as error:
+                    report["failure_diagnostics"] = {"unavailable": type(error).__name__}
             raise
         report["results"][name] = "PASS"
 

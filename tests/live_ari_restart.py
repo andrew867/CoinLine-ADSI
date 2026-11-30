@@ -12,6 +12,7 @@ import httpx
 
 from live_api import lab_value
 from live_sip_app import terminal
+from candidate_diagnostics import collect
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -55,27 +56,10 @@ def main():
             assert handset.process.wait(timeout=20) == 0
 
     def diagnostics():
-        # No configuration or credentials are printed. The app log is limited
-        # to categorized connection messages, and no other stack is inspected.
         try:
-            logs = command("logs", "--tail=60", "app", capture=True)
-            output = logs.stdout + logs.stderr
-            for line in output.splitlines():
-                if "ARI unavailable" in line or "Gateway prompt preparation failed" in line or "Gateway task stopped" in line:
-                    print(line, flush=True)
-            command("exec", "-T", "gateway", "asterisk", "-C", "/run/asterisk/asterisk.conf", "-rx", "ari show apps")
-            command("exec", "-T", "gateway", "asterisk", "-C", "/run/asterisk/asterisk.conf", "-rx", "core show channels count")
-            command("exec", "-T", "app", "python", "-c", """
-import os, httpx
-try:
-    r = httpx.get(os.environ['ADSI_ARI_URL'].rstrip('/') + '/ari/channels',
-                  auth=('coinline', os.environ['ADSI_ARI_PASSWORD']), timeout=2, trust_env=False)
-    print('ARI REST status:', r.status_code)
-except (httpx.HTTPError, OSError) as e:
-    print('ARI REST unavailable:', type(e).__name__)
-""")
-        except (subprocess.SubprocessError, OSError):
-            print("Could not collect isolated gateway CLI diagnostics.", flush=True)
+            collect(compose, dict(os.environ), port)
+        except Exception as error:
+            print(f"Isolated categorical diagnostics unavailable ({type(error).__name__}).", flush=True)
 
     root = f"http://127.0.0.1:{port}"
     with httpx.Client(base_url=root, timeout=3, trust_env=False) as client:

@@ -56,11 +56,14 @@ def review(path, gateway):
                                     'sequence_discontinuities': discontinuities, 'maximum_gap_us': max(gaps, default=None)}
         assert len(packets) >= 100 and all(p['payload_type'] == 0 and p['samples'] == 160 for p in packets)
         assert discontinuities == 0
-    assert any(s['direction'] == 'downlink' and s['first_line'].startswith('SIP/2.0 200') for s in signaling)
-    assert any(s['direction'] == 'uplink' and s['first_line'].startswith('ACK ') for s in signaling)
-    assert any(s['direction'] == 'uplink' and s['first_line'].startswith('BYE ') for s in signaling)
-    assert not any(s['direction'] == 'downlink' and s['first_line'].startswith('BYE ') for s in signaling)
-    assert not any(s['first_line'].startswith('REGISTER ') for s in signaling)
+    observed = {'answer': any(s['direction'] == 'downlink' and s['first_line'].startswith('SIP/2.0 200') for s in signaling),
+                'ack': any(s['direction'] == 'uplink' and s['first_line'].startswith('ACK ') for s in signaling),
+                'caller_bye': any(s['direction'] == 'uplink' and s['first_line'].startswith('BYE ') for s in signaling),
+                'server_bye': any(s['direction'] == 'downlink' and s['first_line'].startswith('BYE ') for s in signaling),
+                'register': any(s['first_line'].startswith('REGISTER ') for s in signaling)}
+    result['observed_signaling'] = observed
+    assert observed['answer'] and observed['ack'] and observed['caller_bye']
+    assert not observed['server_bye'] and not observed['register']
     assert any('a=rtpmap:0 PCMU/8000' in s.get('sdp', []) for s in signaling)
     result['complete'] = True
     return result

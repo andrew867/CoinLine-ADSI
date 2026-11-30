@@ -50,6 +50,11 @@ def main():
     observed['observer_sha256'] = {path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in (
         Path(__file__), ROOT / 'tests/paid_voice/capture.py', ROOT / 'tests/paid_voice/wire.py')}
     (output / 'report.json').write_text(json.dumps(observed, indent=2), encoding='utf-8')
+    summary = {key: observed[key] for key in ('complete', 'capture_sha256', 'rtp', 'rtcp_packets',
+                                             'qualification_sha256', 'observer_sha256')}
+    summary['observed_signaling'] = observed['observed_signaling']
+    summary['private_report_sha256'] = hashlib.sha256((output / 'report.json').read_bytes()).hexdigest()
+    (output / 'public-report.json').write_text(json.dumps(summary, indent=2), encoding='utf-8')
     print(json.dumps({'complete': observed['complete'], 'rtp': observed['rtp'],
                       'report_sha256': hashlib.sha256((output / 'report.json').read_bytes()).hexdigest()}))
 

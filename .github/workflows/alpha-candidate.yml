@@ -42,6 +42,11 @@ jobs:
       - name: Install and verify exact digests
         run: |
           python tests/verify_candidate.py --candidate build/candidate/candidate.json --project coinline-adsi-ci-alpha --env-file build/candidate/.env.candidate --report build/candidate/verification.json --browser --ari-diagnostic-image coinline-ari-diagnostics --external-bank-source build/released-bank
+      - name: Qualify isolated ordinary paid voice fixture
+        run: |
+          docker build -f tests/paid_voice/Dockerfile -t coinline-adsi-paid-voice-probe:qualification .
+          python tests/live_paid_voice.py --candidate build/candidate/candidate.json --project coinline-adsi-paid-voice-ci --output build/candidate/paid-voice --probe-image coinline-adsi-paid-voice-probe:qualification --subnet 10.254.240.0/28
+          python tests/live_paid_voice_wire.py --qualification build/candidate/paid-voice --output build/candidate/paid-voice/wire --name coinline-adsi-paid-voice-wire-ci
       - name: Collect exact distribution evidence
         run: |
           mkdir -p build/tools
@@ -78,6 +83,8 @@ jobs:
             build/candidate/distribution/**
             build/candidate/verification.json
             build/candidate/view-lifecycle/report.json
+            build/candidate/paid-voice/public-report.json
+            build/candidate/paid-voice/wire/public-report.json
             build/oci/rehearsal/report.json
             build/oci/rehearsal/install-report.json
             build/oci/rehearsal/restored/restore-report.json

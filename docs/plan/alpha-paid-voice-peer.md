@@ -43,6 +43,8 @@ python tests/live_paid_voice_wire.py --qualification build/alpha/paid-voice-chec
 
 The driver generates SIP/ARI secrets and frozen controller/dialplan copies, rejects an existing project or overlapping Docker subnet, and leaves a successful fixture ready. Probe containers and failures are retained. `handoff.json` and `.env.native-co` stay private. The CO references `COINLINE_PAID_SIP_PASSWORD` by name, username `lab`, without REGISTER; do not embed its value in route JSON.
 
+Candidate CI runs the fixture in its own new project against that run's exact images. Only `public-report.json` summaries are retained, omitting generated secrets, channel/network identities, SIP headers, captures and raw logs. Summary hashes use actual report-file bytes, including the host's newline encoding. The new hosted step needs its own passing run; the local results below do not substitute for it.
+
 The probe uses the terminal's pinned PJPROJECT 2.16 archive/checksum. These app/gateway images are the recorded `0915cdd0a790d39668db5d03b30adc6c6e0e84e7` candidate, not a final approved alpha tuple. Docker's reported image ID, OCI index, platform manifest and config identities have distinct meanings. No fixture binary has been approved for public distribution.
 
 | Actual case | Result |

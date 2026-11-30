@@ -24,6 +24,25 @@ def now():
     return datetime.now(timezone.utc).isoformat()
 
 
+def public_summary(report, report_sha256):
+    """Keep credentials, channel/network identities and raw logs private."""
+    cases = []
+    for row in report['probe_cases']:
+        actual = row.get('result') or {}
+        stream = actual.get('stream') or {}
+        cases.append({'case': row['case'], 'exit_code': row['exit_code'],
+                      'complete': actual.get('complete', False), 'confirmed': actual.get('confirmed'),
+                      'disconnected': actual.get('disconnected'), 'last_status': actual.get('last_status'),
+                      'caller_hangup': actual.get('caller_hangup'), 'elapsed_seconds': actual.get('elapsed_seconds'),
+                      'audio': actual.get('audio'),
+                      'stream': {key: stream[key] for key in ('codec', 'rate', 'tx_payload', 'rx_payload') if key in stream}})
+    return {'complete': report['complete'], 'candidate_sha256': report['candidate_sha256'],
+            'driver_source_revision': report['source_revision'], 'fixture_sha256': report['fixture_sha256'],
+            'base_components': report['base_components'], 'probe_cases': cases,
+            'scope': 'Standalone synthetic ordinary SIP voice; no native payment or merchant settlement.',
+            'private_report_sha256': report_sha256}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--candidate', type=Path, required=True)
@@ -177,6 +196,8 @@ def main():
         report.update(complete=True, finished_utc=now(), fixture_left_ready=True)
     finally:
         (output / 'report.json').write_text(json.dumps(report, indent=2), encoding='utf-8')
+        summary = public_summary(report, digest(output / 'report.json'))
+        (output / 'public-report.json').write_text(json.dumps(summary, indent=2), encoding='utf-8')
         try:
             (output / 'service.log').write_bytes(run([*command, 'logs', '--no-color']).stdout)
         except subprocess.CalledProcessError:

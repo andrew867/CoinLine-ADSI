@@ -53,7 +53,7 @@ tar -czf - .
 NOTICE_COMMAND = r'''
 set -eu
 {
-    printf '%s\0' /usr/share/doc
+    printf '%s\0' /usr/share/doc /usr/share/common-licenses
     for root in /usr/local/lib/python*; do
         if [ -d "$root" ]; then
             find "$root" -type f \( -iname 'LICENSE*' -o -iname 'COPYING*' -o -iname 'NOTICE*' -o -name 'AUTHORS' \) -print0

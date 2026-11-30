@@ -21,11 +21,14 @@ export LC_ALL=C
 printf '[packages]\n'
 dpkg-query -W -f='${binary:Package}\t${Version}\t${source:Package}\t${source:Version}\t${db:Status-Status}\n'
 printf '[files]\n'
-find /usr/lib /lib /usr/local/lib /usr/bin /usr/sbin -type f \( \
+files=$(find /usr/lib /lib /usr/local/lib /usr/bin /usr/sbin /usr/share -type f \( \
     -name '*minizip*' -o -name 'systemd-homed' -o -name 'systemd-homework' \
     -o -name 'krb5kdc' -o -name 'kadmind' -o -name 'libgssrpc*' \
     -o -name 'libkadm5*' -o -name 'libkdb5*' -o -name '*libxml2mod*' \
-    -o -name 'package_index*' -o -name 'setfacl' \) -print | sort -u
+    -o -name 'package_index*' -o -name 'setfacl' -o -name 'infocmp' \
+    -o -name 'tiffcrop' -o -name 'tiffcp' -o -name 'libtiff*' \
+    -o -path '*/Archive/Tar.pm' -o -path '*/Archive/Tar/Constant.pm' \) -print)
+if [ -n "$files" ]; then printf '%s\n' "$files" | sort -u; fi
 printf '[end]\n'
 '''
 

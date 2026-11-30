@@ -1,9 +1,10 @@
 import json
+import re
 import subprocess
 import unittest
 from unittest.mock import patch
 
-from deploy.runtime_presence import collect, parse
+from deploy.runtime_presence import PROBE, collect, parse
 
 
 class RuntimePresenceTests(unittest.TestCase):
@@ -32,6 +33,16 @@ class RuntimePresenceTests(unittest.TestCase):
             collect('example/app@sha256:' + 'c' * 64, 'a' * 40)
         self.assertEqual(run.call_count, 1)
         self.assertEqual(run.call_args.args[0][:3], ['docker', 'image', 'inspect'])
+
+    def test_failed_file_walk_cannot_be_reported_as_component_absence(self):
+        script = re.sub(r'^dpkg-query.*$', lambda _: "printf 'libacl1\\t1\\tacl\\t1\\tinstalled\\n'", PROBE, flags=re.M)
+        script = script.replace('find /usr/lib /lib /usr/local/lib /usr/bin /usr/sbin /usr/share',
+                                'find /coinline-adsi-unavailable-presence-fixture')
+        result = subprocess.run(['sh', '-c', script], capture_output=True, timeout=5)
+        self.assertIn(b'[files]', result.stdout)
+        self.assertNotEqual(result.returncode, 0)
+        with self.assertRaises(ValueError):
+            parse(result.stdout)
 
 
 if __name__ == '__main__':

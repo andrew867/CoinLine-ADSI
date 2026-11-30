@@ -80,6 +80,7 @@ def main():
                 raise AssertionError(f"Candidate image changed for {service}.")
 
     try:
+        python("handset_process_lifecycle", "live_view_lifecycle.py", "--output", str(candidate.parent / "view-lifecycle"))
         python("fresh_bootstrap_and_restart", "live_bootstrap.py", "--candidate", str(candidate), "--project", args.project,
                "--env-file", str(envfile), "--web-port", args.web_port, "--sip-port", args.sip_port,
                "--terminal-port", args.terminal_port)

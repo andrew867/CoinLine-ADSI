@@ -77,6 +77,7 @@ jobs:
             build/candidate/external-bank/report.json
             build/candidate/distribution/**
             build/candidate/verification.json
+            build/candidate/view-lifecycle/report.json
             build/oci/rehearsal/report.json
             build/oci/rehearsal/install-report.json
             build/oci/rehearsal/restored/restore-report.json

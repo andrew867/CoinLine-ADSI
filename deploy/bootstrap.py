@@ -161,6 +161,10 @@ def run(args, root=ROOT):
                 "--project", project, "--env-file", str(env_file)]
         for path in files:
             view.extend(("--compose-file", str(path)))
+        if os.name == "posix":
+            # Keep the foreground PID responsible for the listening socket.
+            os.chdir(root)
+            os.execvpe(view[0], view, environment)
         command(view)
         return
     if images is None:

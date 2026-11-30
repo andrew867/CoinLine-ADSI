@@ -91,6 +91,8 @@ python tests/live_capacity.py
 
 Run browser tests from `web` with `npm ci`, `npm run build`, `npm audit --audit-level=high`, `npx playwright install chromium` and `npx playwright test`. See [running](../plan/running.md) for environment/profile prerequisites and [existing verification](verification.md) for details. `tests/verify_candidate.py` runs the selected standard candidate workflows and writes their actual results; it explicitly does not approve a release or complete every AT gate. Do not interpret this command list or that candidate report as a substitute for AT01-AT29.
 
+For the Linux launcher portion of AT02, `tests/live_view_lifecycle.py --output build/<new-run> --cycles 20` checks actual bootstrap/HTTP process ownership and immediate listener closure. It needs the Docker/Compose CLI for configuration validation, but starts no service or SIP call. The original `tests/live_bootstrap.py` workflow remains required for actual handset navigation and retained-state restart. Keep the [reported failure and scoped fix evidence](../status/alpha-bootstrap-lifecycle.md) distinct from final candidate and Windows acceptance.
+
 ## Evidence record template
 
 Use a synthetic, sanitized JSON or Markdown result with this shape. Values below are field names, not test results.

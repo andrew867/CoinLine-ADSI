@@ -1,6 +1,6 @@
 # Retained-image restoration qualification
 
-**Status: protected local export, independent restoration and actual installation passed. CI for this packaging change and final approved release delivery remain open.**
+**Status: protected local and hosted CI restoration/installation passed for their recorded candidates. Final approved release delivery remains open.**
 
 The [WP02 transport contract](../plan/alpha-oci-transport.md) was exercised against source `0915cdd0a790d39668db5d03b30adc6c6e0e84e7`, candidate SHA-256 `b0a19140f16685929ac3eeaaf303f0df6c0e73979ef142a0d2a8ef9390a88bac`. The five-component archive SHA-256 is `664eac79c039623ab626b02d2da2eb508f0804963f5606104fddf348289b3979`. No image archive was uploaded to a public artifact service.
 
@@ -30,4 +30,20 @@ The final rehearsal ended at `2026-11-30T15:37:09.527329Z`, with all five outer 
 | Actual installation/workflow report | `99bf678aabfa82b140c757cc266e07519323b2efaca2a7d3dc1e08ee016b82d3` |
 | Restoration and full component identities | `f1e25b8d560b1fc2647a8ecb2533ef88711a1616df55b010c26d9225b5905e4c` |
 
-The full Python suite passed 132 tests. Design and whitespace checks passed; the final path-validation additions also passed the five targeted tests. The candidate workflow now exercises the same restoration and uploads only sanitized reports, with binary archives excluded. Its actual result remains pending. This rehearsal does not establish hosted private artifact transport, a durable public release channel, distribution approval, or native/physical support.
+The full Python suite passed 132 tests. Design and whitespace checks passed; the final path-validation additions also passed the five targeted tests. This local rehearsal does not establish hosted private artifact transport, a durable public release channel, distribution approval, or native/physical support.
+
+## Hosted reproduction
+
+The [candidate workflow for head `d509b35`](https://github.com/andrew867/CoinLine-ADSI/actions/runs/46453134510) passed the same independent restore/install stage on a fresh Linux runner. Tested source was `c66b58e97390faa78b5cd832990b3f7d4b894da5`, candidate SHA-256 `a5979c3669e848afb235c36ee00c681e833845bbaae9f33b4427d2529ffbbec9`. It also passed the selected standard functional/recovery checks and source/notice collection; the functional report SHA-256 is `26e9e1e3a9c9ba84fa38dff1174760c996c5a36271b8e1fc4ec31820f71b9a55`.
+
+All five outer restoration stages and six actual installation stages passed. The original registry was restored and cleanup reported no errors. The source registry was stopped throughout the supported generated-secret bootstrap, console login, InfoLine and synthetic bank calls. Image index/platform/attestation bytes remained unchanged. The hosted archive SHA-256 was `e5eb874b8ddfa158834cc176b60b52058ec372f412d7df04dfe4c02a57b515b8`.
+
+| Hosted evidence | SHA-256 |
+| --- | --- |
+| Rehearsal report | `c7b6637168783cef76b59fad3d9e5b67d5a763ba10119715fbfe5692d35fdb4d` |
+| Actual installation/workflow report | `c20c9233ff866c7ab6dba57a422d87910f5246a103efc85dd1b13cacdee64cd1` |
+| Restoration and complete component identities | `e0342efcff7d4b405d8c3c6d7df1f0aa38ca766bbe49847ec06f175917e5d306` |
+
+The hosted app index was `26f598a765c2a75fce1d8f3038d2527669f5334c3b03f74769622cec41723ce3`, with Linux amd64 manifest `30174b81d7ffd58337ed8ec4011777ce8932db29d965e14e6168c92fe8d20ae4` and configuration ID `44700ebe7eb9218fe585df2003258a4e24e977bc4b6571922917ad6dd2cd7194`. Its gateway index was `d763983b86f3683bd31bc7ff117263a445282b50bf05e40d3fced8682db1eaac`, platform manifest `7745611a7d5c2c6497e095f517a9e0d0376289dd7dc582d5ad1e1f16140c8d90`, and configuration ID `2a2c1b3e6d49fed119ed39d7f15deea1e40f5d8f43fa7c08c7a78d8519364082`. These differ from the earlier local tuple and remain explicitly separate.
+
+Artifact `15396834818` retains source, notices and sanitized reports. The binary OCI archive was excluded from its upload. The hosted job therefore proves restoration of retained exact bytes within that runner; it does not deliver those image bytes after the runner ends. Final candidate transport, approved accessible image/source/notice assets and exact operator instructions remain release requirements. Later commits require their own applicable qualification.

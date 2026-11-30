@@ -1,6 +1,6 @@
 # Retained candidate image transport
 
-Status: local O1, O2 and O3 passed on the recorded candidate. O4 CI and final approved delivery remain open. This does not approve publication. See the [actual restoration result](../status/alpha-oci-transport.md).
+Status: local O1 through O3 and the hosted O4 CI rehearsal passed on their recorded candidates. Final approved delivery remains open. This does not approve publication. See the [actual restoration results](../status/alpha-oci-transport.md).
 
 Candidate CI currently records an ephemeral loopback registry. Once that runner ends, its digest records do not provide the image bytes needed for independent review or installation. Retain the tested content as a protected transport bundle, preserving each original image index, all manifests, configuration/layers and included attestations by digest. Use the pinned upstream Skopeo copier with `--all --preserve-digests`; do not implement a second registry protocol or convert manifests to obtain a pass.
 

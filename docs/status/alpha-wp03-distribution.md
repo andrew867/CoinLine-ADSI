@@ -114,4 +114,12 @@ An actual isolated check on the local `0915cdd` app injected a file-walk failure
 
 The collector now completes a checked NUL-delimited path manifest before starting tar. Its image filesystem is read-only; a bounded 8 MiB temporary filesystem holds that manifest. Network access, additional capabilities and implicit image pulls are disabled. The same injected failure now exits 73 and produces no archive bytes. A real-shell unit regression also requires an unavailable walk to fail before any archive output.
 
-Actual normal collection then completed for all five local images. Entry counts and archive hashes matched the preceding successful common-license collection, including the full Debian texts and app Python/vendor notices. Final hosted collection still needs to pass on the selected candidate. This fix preserves the original finding records and does not grant distribution approval.
+Actual normal collection then completed for all five local images. Entry counts and archive hashes matched the preceding successful common-license collection, including the full Debian texts and app Python/vendor notices. This fix preserves the original finding records and does not grant distribution approval.
+
+## Later configured candidate collection
+
+The [platform-corrected candidate run](https://github.com/andrew867/CoinLine-ADSI/actions/runs/46476657737) completed functional, collection and retained-image install checks. Tested source is `73c80026c67a138246fa4fc104ced0589042e0e6`; candidate manifest SHA-256 is `a20c5bba213c98c81f7c64dff8e7c7f3f58c4b52bae8fb593787e5e97554ac46`; collection report SHA-256 is `97c997642b3be3eb35868f11fc759f21e2863561cdee0ea20b6424096e0b473d`.
+
+Downloaded metadata, SBOM, provenance, scan, runtime-presence and notice archives were checked against the collection's recorded hashes and exact source/image bindings for all five components. Notice counts are 389 for app, 228 gateway, 358 PostgreSQL, 228 reference and 216 terminal. Full common GPL-2/GPL-3/LGPL-2.1/Apache-2.0 texts and the app's CPython/pip-vendor notices are present. The metadata/notice audit report SHA-256 is `74482fc839a69db7183d00c0b8a79e1ac53a54bc0c49a33265300b29d9d091c3`.
+
+That bounded download did not retrieve the five large Debian source archives, which remain explicitly unreviewed in this later audit. The artifact contains source, notices and reports, not retained OCI binaries. Forty-four distinct high/critical advisory IDs still require individual disposition; no blanket exception, final source/license approval or durable public image delivery follows from collection success. The earlier tuple's complete archive checks remain historical evidence.

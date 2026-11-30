@@ -26,6 +26,7 @@ jobs:
           PYTHONPATH=service python -m unittest discover -s tests
           docker run -d --name alpha-candidate-registry -p 127.0.0.1:25000:5000 registry:2
           mkdir -p build/candidate
+          docker build -f deploy/asterisk/diagnostic.Dockerfile -t coinline-ari-diagnostics .
       - name: Build committed source and record immutable digests
         run: python deploy/build_candidate.py --registry 127.0.0.1:25000/coinline-adsi-alpha --output build/candidate/candidate.json --profiles standard
       - name: Prepare Chromium
@@ -35,7 +36,7 @@ jobs:
           npx playwright install --with-deps chromium
       - name: Install and verify exact digests
         run: |
-          python tests/verify_candidate.py --candidate build/candidate/candidate.json --project coinline-adsi-ci-alpha --env-file build/candidate/.env.candidate --report build/candidate/verification.json --browser
+          python tests/verify_candidate.py --candidate build/candidate/candidate.json --project coinline-adsi-ci-alpha --env-file build/candidate/.env.candidate --report build/candidate/verification.json --browser --ari-diagnostic-image coinline-ari-diagnostics
       - name: Collect exact distribution evidence
         run: |
           mkdir -p build/tools

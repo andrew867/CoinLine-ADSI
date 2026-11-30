@@ -25,6 +25,7 @@ def main():
     parser.add_argument("--terminal-port", default="8091")
     parser.add_argument("--report", type=Path, required=True)
     parser.add_argument("--browser", action="store_true")
+    parser.add_argument("--ari-diagnostic-image", help="Local optional gdb helper used only on failure")
     args = parser.parse_args()
     envfile = args.env_file.resolve()
     candidate = args.candidate.resolve()
@@ -83,6 +84,8 @@ def main():
                "--terminal-port", args.terminal_port)
         env.update(settings(envfile))
         env.update(images)
+        if args.ari_diagnostic_image:
+            env["ADSI_ARI_DIAGNOSTIC_IMAGE"] = args.ari_diagnostic_image
         env.update(ADSI_ENV_FILE=str(envfile), COMPOSE_PROJECT_NAME=args.project, COMPOSE_ENV_FILES=str(envfile),
                    COMPOSE_FILE=str(ROOT / "compose.yaml"), PYTHONPATH=str(ROOT / "service"))
         step("reference_start", [*compose, "up", "-d", "--no-build", "--wait", "reference"])

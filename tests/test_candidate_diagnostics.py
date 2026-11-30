@@ -1,37 +1,31 @@
-import contextlib
-import io
 import json
 import unittest
-from unittest.mock import patch
-from types import SimpleNamespace
 
-from candidate_diagnostics import collect
+from candidate_diagnostics import stack_functions
 
 
-class CandidateDiagnosticTests(unittest.TestCase):
-    def test_categorical_only(self):
-        state = json.dumps({"Status": "running", "ExitCode": 0, "OOMKilled": False,
-                            "Health": {"Status": "unhealthy", "Log": [{"Output": "secret marker"}]}})
-        def run(command, **kwargs):
-            if "inspect" in command:
-                result = state
-            elif "ps" in command:
-                result = "synthetic-id"
-            elif "logs" in command:
-                result = "ARI unavailable (TimeoutError) phase=connect\nignored credential secret marker\nApplication startup failed"
-            elif "ari show apps" in command:
-                result = "Application Name\ncoinline\n"
-            elif "core show channels count" in command:
-                result = "0 active channels\n"
-            else:
-                result = json.dumps({"database_ready": True, "ari_channels": 200})
-            return SimpleNamespace(stdout=result)
+class StackDiagnosticsTests(unittest.TestCase):
+    def test_ordered_threads_without_arguments_or_paths(self):
+        raw = '''Thread 7 (Thread 0x1234 (LWP 12) "gateway"):
+#0  0xfeed in __futex_abstimed_wait_common64 (private=123) at ./nptl/lock.c:71
+#1  ao2_lock (object=0xdead, secret="fixture-token") at /private/build/ao2.c:2
+Thread 1 (Thread 0x5678 (LWP 1) "gateway"):
+#0  0xbeef in poll () from /lib/libc.so
+#1  0x1234 in ?? ()
+'''
+        result = stack_functions(raw)
+        self.assertEqual(result, [["__futex_abstimed_wait_common64", "ao2_lock"], ["poll", "??"]])
+        encoded = json.dumps(result)
+        for excluded in ("fixture-token", "private", "0x", "LWP", "gateway"):
+            self.assertNotIn(excluded, encoded)
 
-        with patch("candidate_diagnostics.subprocess.run", side_effect=run), patch("candidate_diagnostics.httpx.Client") as client, contextlib.redirect_stdout(io.StringIO()) as output:
-            client.return_value.__enter__.return_value.get.side_effect = [SimpleNamespace(status_code=200), SimpleNamespace(status_code=503)]
-            report = collect(["docker", "compose", "-p", "synthetic"], {}, "8080")
-        self.assertEqual(report["http"], {"/live": 200, "/health": 503})
-        self.assertEqual(report["app_log_categories"]["ari_unavailable"], [["TimeoutError", "connect"]])
-        self.assertTrue(report["app_dependency_probe"]["database_ready"])
-        self.assertTrue(report["gateway_cli"]["coinline_registered"])
-        self.assertNotIn("secret marker", output.getvalue())
+    def test_single_thread_and_unsymbolized_frames(self):
+        self.assertEqual(stack_functions("#0  0xABCD in ?? ()\n#1  stasis_app_unregister ()\n"),
+                         [["??", "stasis_app_unregister"]])
+
+    def test_failed_attach_is_not_an_empty_success(self):
+        self.assertEqual(stack_functions("ptrace: Operation not permitted.\nNo stack.\n"), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

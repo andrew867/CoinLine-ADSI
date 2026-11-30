@@ -45,6 +45,23 @@ LOG_PATTERNS = {
 }
 
 
+def stack_functions(output):
+    """Keep call order without arguments, addresses, thread IDs or source paths."""
+    stacks = []
+    current = None
+    for line in output.splitlines():
+        if re.match(r"^Thread \d+\b", line):
+            current = []
+            stacks.append(current)
+        match = re.match(r"^#\d+\s+(?:0x[0-9a-fA-F]+ in )?([A-Za-z_][A-Za-z0-9_:]*|\?\?)\s*\(", line)
+        if match:
+            if current is None:
+                current = []
+                stacks.append(current)
+            current.append(match[1])
+    return [stack for stack in stacks if stack]
+
+
 def collect(compose, env, web_port):
     report = {"http": {}, "containers": {}, "app_log_categories": {}, "gateway_cli": {}}
 
@@ -71,6 +88,18 @@ def collect(compose, env, web_port):
             state = json.loads(state)
             report["containers"][service] = {"status": state["Status"], "exit_code": state["ExitCode"],
                                               "oom_killed": state["OOMKilled"], "health": state.get("Health", {}).get("Status")}
+        if service == "gateway" and env.get("ADSI_ARI_DIAGNOSTIC_IMAGE"):
+            stacks = run("docker", "run", "--rm", "--network", "none", "--pid", f"container:{identifier.strip()}",
+                         "--cap-add", "SYS_PTRACE", "--security-opt", "seccomp=unconfined", env["ADSI_ARI_DIAGNOSTIC_IMAGE"],
+                         "-nx", "-q", "-batch", "-iex", "set auto-load off",
+                         "-ex", "set print frame-arguments none", "-ex", "set sysroot /proc/1/root",
+                         "-ex", "attach 1", "-ex", "thread apply all bt 30", "-ex", "detach", direct=True)
+            if stacks:
+                # Retain only function names, never raw arguments, memory or
+                # container paths. An absent symbol is not evidence of absence.
+                report["gateway_stack_functions"] = stack_functions(stacks) or "unavailable"
+            else:
+                report["gateway_stack_functions"] = "unavailable"
     logs = run("logs", "--no-color", "--tail=100", "app") or ""
     for category, pattern in LOG_PATTERNS.items():
         matches = [list(match.groups()) for match in pattern.finditer(logs)]

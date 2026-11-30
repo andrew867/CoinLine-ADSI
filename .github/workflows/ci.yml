@@ -44,6 +44,7 @@ jobs:
       - name: Build local lab
         run: |
           python deploy/init_lab.py
+          docker build -f deploy/asterisk/diagnostic.Dockerfile -t coinline-ari-diagnostics .
           docker compose --profile verify build
           docker compose --profile verify up -d --no-build --wait gateway app reference
       - name: Verify module inventories and SIP calls
@@ -88,9 +89,7 @@ jobs:
       - name: Show service state after failure
         if: failure()
         run: |
-          docker compose --profile verify ps -a
-          docker compose logs --tail=80 app migrate gateway
-          docker compose exec -T gateway asterisk -rx 'ari show apps' || true
+          ADSI_ARI_DIAGNOSTIC_IMAGE=coinline-ari-diagnostics PYTHONPATH=tests python -c 'import os; from candidate_diagnostics import collect; collect(["docker","compose","--profile","verify"],dict(os.environ),"8080")'
   native-mail:
     runs-on: ubuntu-latest
     timeout-minutes: 45

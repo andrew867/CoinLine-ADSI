@@ -16,8 +16,9 @@ UI = Path(__file__).with_name("view.html")
 
 
 class Dialer:
-    def __init__(self, binary, host):
+    def __init__(self, binary, host, compose=None):
         self.binary, self.host = binary, host
+        self.compose = compose or ["docker", "compose"]
         self.lock = threading.Lock()
         self.call = None
         self.reset()
@@ -37,7 +38,7 @@ class Dialer:
                 environment["ADSI_EMULATOR_CALLER_ID"] = caller
             arguments = [self.host, scenario, *([ext] if scenario == "interactive" else [])]
             command = [self.binary, *arguments] if self.binary else [
-                "docker", "compose", "--profile", "verify", "run", "--rm", "-T", "--no-deps",
+                *self.compose, "--profile", "verify", "run", "--rm", "-T", "--no-deps",
                 *(["-e", "ADSI_EMULATOR_CALLER_ID"] if caller else []),
                 "terminal-emu", *arguments,
             ]
@@ -90,8 +91,18 @@ def main():
     parser.add_argument("--port", type=int, default=8091)
     parser.add_argument("--host", default="gateway")
     parser.add_argument("--binary", help="Path to a locally installed terminal-emu")
+    parser.add_argument("--project", help="Select the initialized Compose project")
+    parser.add_argument("--env-file", type=Path, help="Select the lab's environment file")
+    parser.add_argument("--compose-file", type=Path, action="append", default=[])
     args = parser.parse_args()
-    dialer = Dialer(args.binary, args.host)
+    compose = ["docker", "compose"]
+    if args.project:
+        compose.extend(("--project-name", args.project))
+    if args.env_file:
+        compose.extend(("--env-file", str(args.env_file)))
+    for path in args.compose_file:
+        compose.extend(("-f", str(path)))
+    dialer = Dialer(args.binary, args.host, compose)
 
     class Handler(BaseHTTPRequestHandler):
         def _send(self, payload, content_type="application/json", status=200):

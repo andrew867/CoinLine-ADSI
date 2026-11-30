@@ -43,6 +43,8 @@ Run `python tests/live_ari_restart.py --project <project-name> --cycles 8` in th
 
 ## GitHub Actions
 
+For pre-release qualification, `deploy/build_candidate.py` builds from a clean, committed checkout, stages images only in a caller-selected loopback registry, verifies the recorded image revision and platform, and writes an unqualified candidate manifest with exact image and Compose/module inventory hashes. Use a fresh ignored output directory per attempt. No Git tag, public registry push or approved manifest is created. `deploy/bootstrap.py up --candidate <candidate.json>` consumes those exact image references without a source build, in a separate synthetic project. A candidate record cannot be used as an approved `--manifest`. Publication also requires the full release schema, evidence/attestation review and exact candidate gate results.
+
 | Event | Workflow and outputs |
 | --- | --- |
 | Pull request and main | `ci.yml` checks documentation, fixtures, Python and C++ tests, builds the lab, runs SIP and browser scenarios and verifies optional native modules. |

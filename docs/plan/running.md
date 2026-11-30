@@ -1,6 +1,17 @@
 # Run the CoinLine ADSI lab
 
-Use Docker with Compose and Python 3.11 or later. On Windows run the commands from MSYS2 MINGW64 and make the Docker and Python executables available on its path. The first build compiles Asterisk 22.12.0 and the standalone SIP handset from source and takes a long time.
+Use Docker with Compose 2.24.4 or later and Python 3.11 or later. On Windows run the commands from MSYS2 MINGW64 and make the Docker and Python executables available on its path. The first build compiles Asterisk 22.12.0 and the standalone SIP handset from source and takes a long time.
+
+The one-command source bootstrap creates the ignored environment file, verifies the Compose configuration, builds the images and waits for a healthy app/gateway. It does not rotate existing credentials or reset volumes.
+
+```sh
+python deploy/bootstrap.py up
+python deploy/bootstrap.py view
+```
+
+Run `view` in a separate shell. The default project uses `.env`; other named projects use a separate `.env.<project>`. For example, `python deploy/bootstrap.py up --project adsi-local --web-port 8082 --sip-port 5068` uses a different project, DB volume and source image tags. Repeat the same arguments with `view`. The `native`, `emu` and `co-lan` source profiles select their corresponding overlay. The no-auth emulator transport remains loopback-only; the LAN profile requires explicit `--bind` and `--peer` private IPv4 settings. The bootstrap does not enable live provider or banking modes. `config` checks the selected Compose configuration without printing environment values. Existing settings are preserved; choose a new environment file if changing the initial project or port selection.
+
+The manual source-build commands below remain useful for protocol and CI testing.
 
 ```sh
 python deploy/init_lab.py

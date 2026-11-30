@@ -26,6 +26,7 @@ def main():
     parser.add_argument("--report", type=Path, required=True)
     parser.add_argument("--browser", action="store_true")
     parser.add_argument("--ari-diagnostic-image", help="Local optional gdb helper used only on failure")
+    parser.add_argument("--external-bank-source", type=Path, help="Exact released source for isolated external synthetic bank qualification")
     args = parser.parse_args()
     envfile = args.env_file.resolve()
     candidate = args.candidate.resolve()
@@ -114,6 +115,12 @@ def main():
         python("load_100_calls", "load_lab.py")
         python("concurrent_capacity", "live_capacity.py")
         python("ari_recreation", "live_ari_restart.py", "--project", args.project, "--cycles", "8")
+        if args.external_bank_source:
+            python("external_synthetic_bank", "live_shadybank_external.py", "--candidate", str(candidate),
+                   "--project", args.project, "--env-file", str(envfile),
+                   "--bank-source", str(args.external_bank_source.resolve()), "--output", str(candidate.parent / "external-bank"))
+        else:
+            report["limitations"].append("Released external synthetic bank service not selected.")
         if args.browser:
             step("browser_console", ["npx.cmd" if os.name == "nt" else "npx", "playwright", "test"], cwd=ROOT / "web")
         else:

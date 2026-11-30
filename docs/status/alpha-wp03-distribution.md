@@ -149,3 +149,23 @@ Actual local image/export checks passed on the packaging working tree. These are
 The terminal source archive SHA-256 is `01a4a0d9262fd306429602ebcd9f3bdc65975979358daa9e00f72c3e372a72eb`; gateway source archive SHA-256 is `6b40477930d0b2acf3ea418948293576620e64fd480b19eeecce90c795762de5`. The original compressed publisher inputs were checked by hash and remain verbatim, including any upstream fixtures they contain. Generated-file filtering is not a claim about every nested publisher entry.
 
 Commands used the existing Dockerfiles with targets `gateway`, terminal runtime, voice-probe runtime and the two `source-export` targets, followed by actual container file reads and archive/hash inspection. All 149 local Python unit tests passed with this packaging correction in the working tree. Final committed-source candidate testing, complete license interpretation, individual advisory dispositions and durable approved delivery remain open. None of these local images replaces the retained native bench services or authorizes public binary release.
+
+## Exact native-material candidate collection
+
+The [packaging candidate run](https://github.com/andrew867/CoinLine-ADSI/actions/runs/46501868548) succeeded at branch head `edb304c6f17facbe0f1e317a1a83357a6503028b`, tested merge source `751403641ac20c6ba85576261bcf9a90610dd60c`. Candidate SHA-256 is `69625c58f7b14b71086deb4051c2fd8a3f2568caca6fa08db1fb520d72c8894a`. Its 27 functional results passed, as did the separate five-case ordinary voice suite, independent packet check, distribution collection and empty-environment OCI restoration/install. The retained source/notice/report artifact is `15423330628`; it contains no retained OCI image archive.
+
+| Retained report | SHA-256 |
+| --- | --- |
+| Functional verification | `82e2ded6b8640d4eec312656a609a3ce32de87e0b4ef20c5f55bb3ff767966b0` |
+| Distribution collection | `afa20d81d6fc231345e28761bc46c4da77604cefe6765563289aa78c1ea682a1` |
+| Debian source/installed-version integrity | `c86d53b5813c9102abae78cac393787b72670afb62780c86c161879696d687c4` |
+| Downloaded metadata/notice audit | `75b0a74f8dac55e103957dda5c33a2e2b37bb2ace2cf1b052feb8e1502fee0ec` |
+| Native source/runtime-notice join | `51bfdae3ecaf6e117eec87414541aa85adba7d6aa0078e087e5dcfd53552a435` |
+| Independent OCI restoration | `f5b58ce36f2345f9b96ae74657156e767885a79593693fd6f3ce4e8b7ec4661a` |
+| Restored-image installation | `07cb0473586f11d00266548b3d1d918990345e974969c6979cc2f7c2e0588592` |
+
+The downloaded native archives were inspected directly. All 68 gateway notices, 68 reference notices and 37 terminal notices matched their manifest hashes and exact source-export bytes. The Asterisk source export contains 6,895 retained entries and 572 compiled exclusions; the terminal export contains 3,351 and 614. No direct compiled payload was found. Their archive hashes are `2ec9d3ae2864ac41f9a364e88f7644f177c3d289d07c6146d5f1d11861e0bacf` and `a3023da5e75157d184f80c2ad9dcce5090494fc6d0c252cb69f7ea84ffd9b8f2`, respectively. The whole notice archives contain 362 gateway/reference entries and 286 terminal entries, including directories and other notices; these are not counts of linked components.
+
+The runner also completed all five Debian source/installed-version checks: app 93 packages/208 descriptor assets, gateway/reference 71/159 each, PostgreSQL 99/218, terminal 71/158. The downloaded report and bindings were checked locally; the five large Debian bundles were not downloaded again in this intake. This distinguishes runner execution from a second local archive inspection.
+
+This closes the identified native notice/export integrity defect for this tuple. It does not approve all combined-license obligations or the 44 retained advisory IDs. The [scoped finding batches](alpha-vulnerability-review.md) retain individual proposals and open input-path decisions. Later local caller/remediation images have separate identities and cannot inherit this candidate's functional or distribution approval. Durable approved image/source delivery and final publication remain open.

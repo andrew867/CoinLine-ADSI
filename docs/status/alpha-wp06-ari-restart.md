@@ -1,0 +1,9 @@
+# Alpha WP06: ARI application recreation qualification
+
+**Status: partial; the prior intermittent timeout remains unexplained.**
+
+The original [CI failure](https://github.com/andrew867/CoinLine-ADSI/actions/runs/46302872782/attempts/1) occurred when recreating the app in demo-bank mode after ordinary synthetic bank calls. The app logged ARI `TimeoutError`; the gateway and database were healthy, and the gateway CLI still listed the Stasis application. These observations do not identify the cause. An [upstream Asterisk ARI teardown report](https://github.com/asterisk/asterisk/issues/2170) describes a potentially related class of failure on a different version and configuration; it is not established as the cause in CoinLine.
+
+With the WP05 readiness changes, an isolated source-built stack ran `python tests/live_ari_restart.py --project <disposable-project> --cycles 8`. The initial real InfoLine and synthetic banking flows passed. Eight actual forced app recreations alternated demo/disabled mode while preserving the same gateway and database containers. Every recreation reported healthy and completed a genuine InfoLine welcome and Exit call. The final ordinary configuration also passed an actual InfoLine call. No ARI reconnect timeout was observed in these eight trials.
+
+The repeatable test now runs on scheduled and manually dispatched verification. When an error happens, the service categorizes connect, event or close phase, and the test records the isolated gateway app/channel state and whether ARI REST responded, without printing credentials or response content. The retry and protocol deadlines are unchanged. The prior failure is not replaced with a pass: WP06 remains open pending cause evidence and a reviewed correction or explicit release decision. Packaging can proceed independently; no release is authorized by this result.

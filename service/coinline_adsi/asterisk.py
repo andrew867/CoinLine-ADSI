@@ -155,13 +155,16 @@ class Gateway:
                         LOG.warning("Gateway prompt preparation failed (%s)", type(error).__name__)
                         await asyncio.sleep(1)
                         continue
+                phase = "connect"
                 try:
                     async with connect(address, additional_headers={"Authorization": self.authorization}, proxy=None) as ws:
                         self.connected = True
+                        phase = "events"
                         async for raw in ws:
                             await self._event(json.loads(raw))
+                        phase = "close"
                 except (OSError, WebSocketException, httpx.HTTPError, TimeoutError) as error:
-                    LOG.warning("ARI unavailable (%s)", type(error).__name__)
+                    LOG.warning("ARI unavailable (%s) phase=%s", type(error).__name__, phase)
                 finally:
                     self.connected = False
                     tasks = [call.task for call in self.calls.values() if call.task]

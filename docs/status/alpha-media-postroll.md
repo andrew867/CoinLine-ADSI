@@ -1,6 +1,6 @@
 # Alpha media tail qualification
 
-**Status: server and standalone terminal verification passed; native signal and navigation qualification remain open.**
+**Status: server/standalone verification and one frozen native bench series have evidence; final packaged compatibility and physical qualification remain open.**
 
 The external media channel previously stopped after rounding the signal up to a 20 ms boundary. The media adapter now appends one complete quiet PCM frame after that padding. The existing 100 ms preroll, frame bytes, FSK encoding, capability timeout, acknowledgment timeout and late-reply recovery policy are unchanged. The correlated media completion includes the additional frame.
 
@@ -31,3 +31,22 @@ After the companion receiver selected a smaller startup cushion, a call from `09
 Actual captured uplink audio contained A, D1, the voice-mode B replies, and separate `1`, Back `0` and Exit `0` selections followed by the corresponding next exchanges. Decoder-generated acknowledgments were excluded. Reconstruction represented only unsent, marked idle timestamp intervals as zeros; it retained the captured active samples. This establishes one successful wire dialogue. Consecutive native calls, terminal display/input evidence, packaged compatibility and paid control remain separate gates. The app, FSK waveform, postroll and acknowledgment deadlines were unchanged for both calls.
 
 A subsequent repetition attempt failed on its second call. Its remote downlink remained continuous, with a maximum contiguous kernel gap of 20.086502 ms. The D tone-bearing uplink packets arrived after the BYE. A later scheduling variant completed five calls, then failed on call six at `10:16:20.756486Z`. The remote capture decoded CONNECT, welcome and News; all 232 downlink packets were continuous, with a maximum contiguous gap of 20.197958 ms. News ended before its complete quiet postroll. Every one of the 52 uplink packets from `10:16:38.952978Z` through `10:16:39.983721Z`, spanning the final postroll through teardown, decoded to exactly zero PCM. No News D reply reached the gateway in that interval. These are failed repetition gates, not a qualified native series. Terminal consumption and scheduling diagnosis remain with the companion implementation.
+
+## Ten-call wire corroboration
+
+The subsequent uninterrupted series on 30 November 2026 ran from the first captured INVITE at `13:08:30.522892Z` through the tenth gateway BYE at `13:20:35.350962Z`. The native implementation's retained report identifies ten completed calls, 6,200 actual guest reads, zero active underruns/framing errors and matching rendered Welcome/News/Back pages. That remains companion-owned native evidence. Its tuple JSON SHA-256 is `f348d3807b29e4f3a801565398ef4d5ebd4a1195c5df8afba294ffdc24e30954`; its summary JSON SHA-256 is `574f00214abff375e3d102d9169c0bce14d9bc9462b7443f3f3b7e135cc8ab27`. Both file hashes were independently checked.
+
+The server-side analysis independently found ten SIP dialogs, 4,220 downlink RTP packets, 50 checksum-valid frames totaling 6,200 bytes, and 50 D1 pairs in actual uplink audio. Each call contained separate `1`, Back `0` and Exit `0` selections, the same five frame hashes listed above, continuous downlink sequence numbers and a gateway BYE. The maximum gap between packets with consecutive 160-sample timestamps was 22.906262 ms; the maximum kernel-to-capture read delay was 2.576479 ms.
+
+| Retained identity | SHA-256 |
+| --- | --- |
+| Bench app image | `1cb33a810ac3e3260cf66f6376a59a14f913a2b2cba965b8b0d592b3ca1a4533` |
+| Bench gateway image | `ee413e4b97c29207cf55a24ce09c695f5a14e1d6c1c2dbddace18db93155da11` |
+| Kernel PCAP | `4d8658fee3859ab30dc3530bf639a85a3972df120d309e5545a7ccf6ffd26362` |
+| Analysis source | `d1165daa7cd465add80c845c345cead2de50cd743575a26596b6520d2b9997ca` |
+| Wire report JSON | `aea4a146b6eee50d602dcdf66e6e9828eff95474cbc845d9549aa2acb8544c79` |
+| Offline decoder image | `95bc908f1f65730795d0fc3eada234c9459ffa1686bf41a404b148113918b44d` |
+
+The retained analysis command was `python build/alpha-qualification/remote-ten-call-series-1307/analyze.py`, producing `wire-report.json` beside the ignored synthetic capture. It pins the offline decoder by image ID and records the script, capture and metadata hashes. The decoder CLI returned **1** for every call because its top-level `pcm` acceptance criterion requires the fixed `COINLINE LAB` scenario. It was not a passing InfoLine acceptance command. The supporting result uses its checksum-valid frame events together with independently classified actual uplink tones and captured SIP/RTP; decoder-generated replies were excluded. No CLI criterion was broadened or exit code replaced. Marked unsent idle intervals were represented by zeros only for offline decoding, with active captured samples unchanged.
+
+This corroborates the exact frozen bench tuple. The extracted/default package, Linux runtime, authenticated external-bank route, final ADSI candidate, ordinary paid controls and physical handset badges retain their own gates. The bench app/gateway are not substituted for the final release images, and no ACK timing change was made.

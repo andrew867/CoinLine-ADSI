@@ -1,6 +1,6 @@
 # Alpha WP06: ARI application recreation qualification
 
-**Status: partial; the prior intermittent timeout remains unexplained.**
+**Status: device-state teardown failure reproduced with stacks; focused module fix and matched controls remain under qualification.**
 
 The original [CI failure](https://github.com/andrew867/CoinLine-ADSI/actions/runs/46302872782/attempts/1) occurred when recreating the app in demo-bank mode after ordinary synthetic bank calls. The app logged ARI `TimeoutError`; the gateway and database were healthy, and the gateway CLI still listed the Stasis application. These observations do not identify the cause. An [upstream Asterisk ARI teardown report](https://github.com/asterisk/asterisk/issues/2170) describes a potentially related class of failure on a different version and configuration; it is not established as the cause in CoinLine.
 

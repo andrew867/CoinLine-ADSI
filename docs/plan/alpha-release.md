@@ -6,6 +6,7 @@ The purpose of this program is to turn the working CoinLine ADSI laboratory into
 - [Acceptance test catalogue](../test/alpha-release.md)
 - [Baseline readiness review, 29 November 2026](../status/alpha-readiness-2026-11-29.md)
 - [Requirement-to-test and work-package traceability ledger (CSV)](alpha-traceability.csv)
+- [Alpha feature freeze and coordination contract](alpha-feature-freeze.md)
 
 ## Release strategy
 
@@ -134,7 +135,7 @@ Use the following ledger at each tranche exit. The initial status is the baselin
 
 | Gate | Mandatory for | Initial decision |
 | --- | --- | --- |
-| G0 Scope and baseline | All | Review packet prepared; release classification and component tuple require freeze at execution start |
+| G0 Scope and baseline | All | Feature scope frozen; the final release classification and immutable component tuple remain to be qualified |
 | G1 Artifacts and delivery (AT01-AT05) | All | Open; no published qualified alpha package observed |
 | G2 Operations and security (AT11-AT17) | All | Partial baseline; candidate recovery/readiness and resource gates open |
 | G3 Standalone application (AT06-AT10, AT18-AT20) | All | Prior SIP and CI passes; expanded candidate traversal and no-live-data acceptance open |

@@ -28,17 +28,24 @@ from live_sip_app import terminal
 
 
 TLS_PROBE = '''
-import asyncio, os, httpx, json
+import asyncio, os, httpx, json, socket, sys
 from coinline_adsi.providers import Providers
 async def main():
     p=Providers()
+    hostname_control=len(sys.argv)==2 and sys.argv[1]=='hostname'
+    host=socket.gethostbyname('bank-member') if hostname_control else 'bank-member'
     try:
         try:
-            r=await p.client.get('https://bank-member:8443/api/member/balance',
+            r=await p.client.get('https://'+host+':8443/api/member/balance',
                 headers={'X-Shadybank-Member-Key':os.environ['ADSI_SHADYBANK_SERVICE_KEY']},timeout=5)
             print(json.dumps({'status':r.status_code}))
         except httpx.ConnectError as e:
-            print(json.dumps({'certificate_rejected':'CERTIFICATE_VERIFY_FAILED' in str(e)}))
+            if hostname_control:
+                reason=str(e)
+                print(json.dumps({'hostname_rejected':'CERTIFICATE_VERIFY_FAILED' in reason and
+                    ('IP address mismatch' in reason or 'Hostname mismatch' in reason)}))
+            else:
+                print(json.dumps({'certificate_rejected':'CERTIFICATE_VERIFY_FAILED' in str(e)}))
     finally: await p.client.aclose()
 asyncio.run(main())
 '''
@@ -235,6 +242,12 @@ def main():
         lab.run('up', '-d', '--no-deps', '--no-build', '--force-recreate', '--wait', 'app')
         assert json.loads(lab.run('exec', '-T', 'app', 'python', '-', data=TLS_PROBE.encode())) == {'status': 401}
         passed('untrusted_ca_rejected_and_actual_client_verified_tls')
+        # The same trusted peer has DNS names in its certificate, not an IP SAN.
+        # A successful trusted request above separates hostname rejection from
+        # a missing CA or an unavailable endpoint.
+        assert json.loads(lab.run('exec', '-T', 'app', 'python', '-', 'hostname',
+                                 data=TLS_PROBE.encode())) == {'hostname_rejected': True}
+        passed('trusted_ca_wrong_hostname_rejected_by_actual_client')
         report['active_stage'] = 'actual_sip_member_workflow'
         terminal_environment(client_override)
 

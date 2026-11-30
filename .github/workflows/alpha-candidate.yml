@@ -64,6 +64,7 @@ jobs:
             build/candidate/*.modules.txt
             build/candidate/*.packages.txt
             build/candidate/*.python.txt
+            build/candidate/*.pgdriver.txt
             build/candidate/source.tar.gz
             build/candidate/long-frame/vectors.json
             build/candidate/recovery/report.json

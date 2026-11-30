@@ -16,7 +16,7 @@ import time
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
-from cryptography.x509.oid import NameOID
+from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -51,12 +51,20 @@ def certificates(directory):
     ca = (x509.CertificateBuilder().subject_name(ca_name).issuer_name(ca_name).public_key(ca_key.public_key())
           .serial_number(x509.random_serial_number()).not_valid_before(now - timedelta(minutes=5))
           .not_valid_after(now + timedelta(days=2)).add_extension(x509.BasicConstraints(ca=True, path_length=0), True)
+          .add_extension(x509.KeyUsage(False, False, False, False, False, True, True, False, False), True)
+          .add_extension(x509.SubjectKeyIdentifier.from_public_key(ca_key.public_key()), False)
+          .add_extension(x509.AuthorityKeyIdentifier.from_issuer_public_key(ca_key.public_key()), False)
           .sign(ca_key, hashes.SHA256()))
     key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     cert = (x509.CertificateBuilder().subject_name(x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, 'bank-member')]))
             .issuer_name(ca_name).public_key(key.public_key()).serial_number(x509.random_serial_number())
             .not_valid_before(now - timedelta(minutes=5)).not_valid_after(now + timedelta(days=2))
             .add_extension(x509.SubjectAlternativeName([x509.DNSName('bank-member'), x509.DNSName('localhost')]), False)
+            .add_extension(x509.BasicConstraints(ca=False, path_length=None), True)
+            .add_extension(x509.KeyUsage(True, False, True, False, False, False, False, False, False), True)
+            .add_extension(x509.ExtendedKeyUsage([ExtendedKeyUsageOID.SERVER_AUTH]), False)
+            .add_extension(x509.SubjectKeyIdentifier.from_public_key(key.public_key()), False)
+            .add_extension(x509.AuthorityKeyIdentifier.from_issuer_public_key(ca_key.public_key()), False)
             .sign(ca_key, hashes.SHA256()))
     write_private(directory / 'server.key', key.private_bytes(serialization.Encoding.PEM,
                   serialization.PrivateFormat.PKCS8, serialization.NoEncryption()))
@@ -141,8 +149,38 @@ def main():
                     '-f', str(extra), '-f', str(override), '--profile', 'demo']
 
     def bank(*command, data=None):
-        return subprocess.run([*bank_compose, *command], input=data, capture_output=True,
-                              cwd=bank_root, env=env, timeout=600, check=True).stdout
+        result = subprocess.run([*bank_compose, *command], input=data, capture_output=True,
+                                cwd=bank_root, env=env, timeout=600)
+        if result.returncode:
+            number = len(list(output.glob('bank-command-*.log'))) + 1
+            write_private(output / f'bank-command-{number}.log', result.stdout + result.stderr)
+            text = (result.stdout + result.stderr).decode(errors='replace').lower()
+            report['bank_command_failure'] = {'exit_code': result.returncode,
+                'categories': [label for label, marker in (('container_unhealthy', 'unhealthy'),
+                    ('build_failed', 'failed to solve'), ('bind_conflict', 'already allocated'),
+                    ('pull_failed', 'pull access denied')) if marker in text]}
+            raise subprocess.CalledProcessError(result.returncode, [*bank_compose, *command])
+        return result.stdout
+
+    def bank_state():
+        identifiers = subprocess.run([*bank_compose, 'ps', '-aq'], cwd=bank_root, env=env,
+                                     capture_output=True, text=True, timeout=15).stdout.split()
+        if not identifiers:
+            return []
+        inspected = subprocess.run(['docker', 'inspect', *identifiers], capture_output=True,
+                                   text=True, timeout=15, check=True)
+        result = []
+        for container in json.loads(inspected.stdout):
+            state = container['State']
+            health = state.get('Health', {})
+            messages = '\n'.join(item.get('Output', '') for item in health.get('Log', [])).lower()
+            result.append({'service': container['Config']['Labels'].get('com.docker.compose.service'),
+                           'status': state['Status'], 'exit_code': state['ExitCode'], 'health': health.get('Status'),
+                           'health_categories': [label for label, marker in (
+                               ('certificate_validation', 'certificate_verify_failed'),
+                               ('missing_ca_key_usage', 'key usage'), ('missing_authority_identifier', 'authority key'),
+                               ('connection_refused', 'connectionrefused'), ('permission_denied', 'permissionerror')) if marker in messages]})
+        return result
 
     def helper(mode, values):
         return json.loads(bank('exec', '-T', '-e', 'SHADYBANK_DEMO_SEED=1', 'api-endpoint', 'python',
@@ -288,6 +326,10 @@ def main():
     except BaseException as error:
         failed = True
         report['failure_category'] = type(error).__name__
+        try:
+            report['bank_state_at_failure'] = bank_state()
+        except Exception as probe_error:
+            report['bank_state_at_failure'] = type(probe_error).__name__
         raise
     finally:
         cleanup = []

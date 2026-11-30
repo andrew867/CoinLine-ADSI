@@ -230,6 +230,8 @@ async def lifespan(app: FastAPI):
     try:
         if app.state.db:
             await app.state.db.pool.open(wait=True, timeout=5)
+            if not await app.state.db.ready():
+                raise RuntimeError("Database schema is unavailable or incompatible with this application.")
             refresh_task = asyncio.create_task(app.state.providers.refresh(lambda: app.state.db.setting("providers")))
         if origin:
             emu_delay = int(os.getenv("ADSI_EMU_ALERT_DELAY_MS", "1000")) / 1000 if os.getenv("ADSI_EMU_ENABLE") == "1" else 1.0

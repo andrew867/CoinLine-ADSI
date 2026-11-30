@@ -135,11 +135,14 @@ def main():
     command("docker", "pull", "--platform", PLATFORM, "postgres:17-bookworm")
     postgres = repository_digest("postgres:17-bookworm")
     components["postgres"] = record(postgres, postgres.split("@", 1)[1], "postgres", args.output.parent)
+    migration_files = sorted((ROOT / "service/coinline_adsi/migrations").glob("*.sql"))
+    schema_identity = hashlib.sha256("\n".join(f"{path.name}:{sha256(path)}" for path in migration_files).encode()).hexdigest()
     candidate = {"candidate_version": 1, "candidate_only": True, "source_commit": commit,
                  "created_utc": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
                  "profiles": sorted(set(args.profiles)), "components": components,
                  "compose": {"files": {name: sha256(ROOT / name) for name in sorted(COMPOSE_FILES)},
-                             "compose_minimum": "2.24.4", "python_minimum": "3.11"}}
+                             "compose_minimum": "2.24.4", "python_minimum": "3.11",
+                             "schema_version": f"sha256:{schema_identity}", "graph_version": 1}}
     with args.output.open("x", encoding="utf-8", newline="\n") as output:
         json.dump(candidate, output, indent=2, sort_keys=True)
         output.write("\n")

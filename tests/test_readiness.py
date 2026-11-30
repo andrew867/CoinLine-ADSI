@@ -44,17 +44,21 @@ class ReadinessTests(unittest.IsolatedAsyncioTestCase):
     async def test_database_probe_uses_own_connection_and_queries_schema(self):
         storage = Store.__new__(Store)
         storage._dsn = "dbname=synthetic"
+        storage._expected_migrations = {"001.sql": "a" * 64}
         connection = AsyncMock()
         connection.__aenter__.return_value = connection
+        connection.execute.return_value.fetchall.return_value = list(storage._expected_migrations.items())
         with patch.object(psycopg.AsyncConnection, "connect", new=AsyncMock(return_value=connection)) as connect:
             self.assertTrue(await storage.ready())
             connect.assert_awaited_once_with(storage._dsn, autocommit=True)
-        connection.execute.assert_awaited_once_with("SELECT 1 FROM routes LIMIT 0")
+        self.assertEqual([call.args[0] for call in connection.execute.await_args_list],
+                         ["SELECT 1 FROM routes LIMIT 0", "SELECT name,sha256 FROM schema_migrations ORDER BY name"])
         connection.__aexit__.assert_awaited_once()
 
     async def test_connection_errors_schema_errors_and_timeout_fail_readiness(self):
         storage = Store.__new__(Store)
         storage._dsn = "dbname=synthetic"
+        storage._expected_migrations = {"001.sql": "a" * 64}
         for error in (psycopg.OperationalError(), OSError()):
             with patch.object(psycopg.AsyncConnection, "connect", new=AsyncMock(side_effect=error)):
                 self.assertFalse(await storage.ready())

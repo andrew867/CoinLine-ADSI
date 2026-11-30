@@ -52,6 +52,8 @@ Use PCMU at 8 kHz and genuine in-band DTMF, including A, D and count replies. Th
 
 Loopback addresses are host-relative. A CO in another container cannot reach the ADSI host by dialing its own `127.0.0.1`; Docker Desktop and Linux host networking differ. The LAN profile additionally advertises the selected private host IPv4 address in signaling/media and requires reachable RTP plus the exact peer ACL. Its fixed ports and the standard RTP range can collide with existing telephony services. A clean simultaneous Demo topology and its exact media addresses still require AT24 qualification. There is no public SIP listener or PSTN fallback in this contract.
 
+The [ordinary paid voice fixture](alpha-paid-voice-peer.md) is a separate internal-only exact-destination test peer with generated Digest credentials. Standalone PCMU/440 Hz, caller/server clear and negative-admission checks passed. It does not reuse the member route or establish native payment/merchant settlement.
+
 ## ShadyBank, readiness and acceptance
 
 The member contract is pinned in `deploy/shadybank-contract.json` to ShadyBank `v0.1.0-alpha.1`, commit `4fb8fc3f78c2ae60e5cd8ffec0a097ee1feed910`, API `member-api-v1`. Actual HTTPS client/handler contract tests pass against that source. ADSI does not redistribute the bank source or image. The standard profile defaults to disabled bank mode, the LAN profile uses its isolated in-memory synthetic bank, and the loopback emulator profile disables the bank.

@@ -107,7 +107,9 @@ def main():
             build / 'tests', {**os.environ, 'PYTHONPATH': str(source / 'src/util'), 'PYTHONUNBUFFERED': '1'}, timeout=120)
         report['iprop_case_passed'] = True
         (ROOT / 'qualification.json').write_text(json.dumps(report, indent=2) + '\n')
-        run(['make', '-j2', 'check'], 'upstream-checks', build)
+        # Independent upstream realms reuse the same listener ports. Keep the
+        # original cases serial so one realm cannot answer another's request.
+        run(['make', '-j1', 'check'], 'upstream-checks', build)
     finally:
         (ROOT / 'environment-after.json').write_text(json.dumps(environment(), indent=2) + '\n')
     report['upstream_checks_passed'] = True

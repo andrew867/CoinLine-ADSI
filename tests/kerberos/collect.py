@@ -25,7 +25,11 @@ files = ['qualification.json', 'delivery/manifest.json', 'resolver.json', 'envir
          'candidate/source/build/lib/krb5/ccache/testdir/kdc.conf',
          'candidate/source/build/tests/testlog', 'candidate/source/build/tests/testdir/kdc.log',
          'candidate/source/build/tests/testdir/kadmind.log',
-         'candidate/source/build/tests/testdir/krb5.conf', 'candidate/source/build/tests/testdir/kdc.conf']
+         'candidate/source/build/tests/testdir/krb5.conf', 'candidate/source/build/tests/testdir/kdc.conf',
+         'candidate/source/build/tests/gssapi/testlog',
+         'candidate/source/build/tests/gssapi/testdir/kdc.log',
+         'candidate/source/build/tests/gssapi/testdir/krb5.conf',
+         'candidate/source/build/tests/gssapi/testdir/kdc.conf']
 for name in files:
     subprocess.run(['docker', 'cp', 'kerberos-check:/work/' + name,
                     str(output / name.replace('/', '-'))], capture_output=True)

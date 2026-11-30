@@ -83,6 +83,7 @@ jobs:
             build/candidate/external-bank/report.json
             build/candidate/distribution/**
             build/candidate/verification.json
+            build/candidate/kerberos-runtime.json
             build/candidate/view-lifecycle/report.json
             build/candidate/paid-voice/public-report.json
             build/candidate/paid-voice/wire/public-report.json

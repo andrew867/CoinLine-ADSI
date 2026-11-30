@@ -80,7 +80,12 @@ def main():
                 raise AssertionError(f"Candidate image changed for {service}.")
 
     try:
-        python("handset_process_lifecycle", "live_view_lifecycle.py", "--output", str(candidate.parent / "view-lifecycle"))
+        if sys.platform.startswith('linux'):
+            python("handset_process_lifecycle", "live_view_lifecycle.py", "--output", str(candidate.parent / "view-lifecycle"))
+        else:
+            report['platform_specific_checks'] = {'handset_process_lifecycle': {
+                'status': 'NOT APPLICABLE', 'reason': 'Linux /proc process-ownership regression; '
+                'the actual host bootstrap, SIP, restart and listener-closure workflow is still required.'}}
         python("fresh_bootstrap_and_restart", "live_bootstrap.py", "--candidate", str(candidate), "--project", args.project,
                "--env-file", str(envfile), "--web-port", args.web_port, "--sip-port", args.sip_port,
                "--terminal-port", args.terminal_port)

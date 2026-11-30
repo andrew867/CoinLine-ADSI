@@ -25,14 +25,26 @@ jobs:
           docker run --name kerberos-fetch --read-only --cap-drop ALL --security-opt no-new-privileges \
             --mount type=volume,src=kerberos-inputs,dst=/inputs \
             --entrypoint python3 kerberos-tools:experiment /checks/fetch_inputs.py
-      - name: Build packages and test actual libraries offline
+      - name: Start original offline package and library suite
         run: |
-          docker run --name kerberos-check --network none --hostname kerberos-check --add-host kerberos-check:127.0.0.1 \
+          docker run --detach --name kerberos-check --network none --hostname kerberos-check --add-host kerberos-check:127.0.0.1 \
             --read-only --cap-drop ALL --security-opt no-new-privileges \
             --tmpfs /tmp:rw,nosuid,nodev,size=256m --cpus=2 \
             --mount type=volume,src=kerberos-inputs,dst=/inputs,readonly \
             --mount type=volume,src=kerberos-check,dst=/work \
             --entrypoint python3 kerberos-tools:experiment /checks/qualify.py
+      - name: Observe propagation without stopping the original suite
+        run: python tests/kerberos/observe.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: kerberos-upstream-observation
+          path: build/kerberos-observation
+          retention-days: 14
+      - name: Require original suite success
+        run: |
+          status=$(docker wait kerberos-check)
+          test "$status" = 0
       - name: Collect reports and failure attribution
         if: always()
         run: python tests/kerberos/collect.py

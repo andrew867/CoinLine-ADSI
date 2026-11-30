@@ -4,6 +4,8 @@
 
 The [current advisory ledger](alpha-vulnerability-review.md) records the exact 44-ID high/critical set from the later `92bd596` collection, the reviewed component distinctions and remaining final-image checks. The [distribution acceptance cases](../test/alpha-distribution-review.md) require actual image presence evidence and preserve unresolved findings as publication blockers.
 
+The [bundled PJPROJECT input record](alpha-pjproject-source.md) preserves the original Asterisk version/checksum while pinning the same source archive to an immutable publisher revision and SHA-256. Actual local configuration passed; its clean hosted build and resulting source-export inventory remain required.
+
 The standard candidate builder records SHA-256 image references, Linux amd64 platform digests, Asterisk module inventories and runtime Debian package lists for app, gateway, reference, terminal and PostgreSQL. For the app it additionally records the installed Python distributions. The build pins the observed Node, Python, Debian and PostgreSQL base identities, the application dependency resolution, the Asterisk and PJPROJECT archive checksums and the SpanDSP Debian package version. The npm lockfile defines the browser build inputs. This is an inventory, not a verified software bill of materials or a promise that a subsequent Debian package download produces identical bytes.
 
 | Material | Distribution review |

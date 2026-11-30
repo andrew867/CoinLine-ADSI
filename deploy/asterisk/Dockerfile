@@ -1,4 +1,4 @@
-FROM debian:bookworm-slim@sha256:abd67ffcfa541b485a3dff59865ab629aa048a6c613e639d36e7456b0b229241 AS source
+FROM debian:bookworm-slim@sha256:abd67ffcfa541b485a3dff59865ab629aa048a6c613e639d36e7456b0b229241 AS source-configured
 ARG ASTERISK_VERSION=22.12.0
 ARG ASTERISK_SHA256=f8b2ba98aac6c4ff3376bc0a2868bea6ed577ca684efb7ec739ae6e8ce6e35e2
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -8,7 +8,13 @@ WORKDIR /src
 RUN curl -fsSLo asterisk.tar.gz "https://downloads.asterisk.org/pub/telephony/asterisk/asterisk-${ASTERISK_VERSION}.tar.gz" \
     && printf '%s  %s\n' "$ASTERISK_SHA256" asterisk.tar.gz | sha256sum -c \
     && tar xzf asterisk.tar.gz --strip-components=1
-RUN ./configure --with-pjproject-bundled --without-dahdi --without-pri --without-binutils
+COPY deploy/asterisk/fetch_source.py deploy/asterisk/pjproject-source.json /build-input/
+RUN python3 /build-input/fetch_source.py --metadata /build-input/pjproject-source.json \
+    --versions third-party/versions.mak --upstream-md5 third-party/pjproject/pjproject-2.17.tar.bz2.md5 \
+    --destination /tmp/pjproject-2.17.tar.bz2 \
+    && ./configure --with-pjproject-bundled --without-dahdi --without-pri --without-binutils
+
+FROM source-configured AS source
 COPY deploy/asterisk/*.modules /build/
 COPY deploy/asterisk/native.modules.opt /build/
 COPY deploy/asterisk/app_coinline_reference.c apps/
@@ -85,7 +91,7 @@ CMD ["native"]
 
 FROM source AS source-archive
 RUN mkdir -p /distribution && tar -czf /distribution/asterisk-build-source.tar.gz \
-    --exclude='*.o' --exclude='*.a' --exclude='*.so' --exclude='*.so.*' -C / src build
+    --exclude='*.o' --exclude='*.a' --exclude='*.so' --exclude='*.so.*' -C / src build build-input tmp/pjproject-2.17.tar.bz2
 
 FROM scratch AS source-export
 COPY --from=source-archive /distribution/ /

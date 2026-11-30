@@ -1,0 +1,9 @@
+{
+  "version": "2.17",
+  "name": "pjproject-2.17.tar.bz2",
+  "upstream_commit": "4d3b9cfdf9fe4f68d3674191707415faceec0ec6",
+  "url": "https://raw.githubusercontent.com/asterisk/third-party/4d3b9cfdf9fe4f68d3674191707415faceec0ec6/pjproject/2.17/pjproject-2.17.tar.bz2",
+  "bytes": 8975382,
+  "sha256": "04b2eb1f0f01aa0ad1945b167171843448a51aa6b7c3e806496d434f13a112b7",
+  "md5": "baacc87418a95107657039269bc71538"
+}

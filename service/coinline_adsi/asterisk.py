@@ -25,6 +25,7 @@ LOG = logging.getLogger(__name__)
 APP = "coinline"
 MEDIA_FRAME_BYTES = 320
 MEDIA_PREROLL = bytes(5 * MEDIA_FRAME_BYTES)
+MEDIA_POSTROLL = bytes(MEDIA_FRAME_BYTES)
 
 
 class Media:
@@ -39,8 +40,10 @@ class Media:
         correlator = uuid4().hex
         completion = loop.create_future()
         self.mark = (correlator, completion)
-        # Idle WebSocket channels emit no PCM. Fill the receiver's playout buffer before the burst.
-        pcm = MEDIA_PREROLL + pcm + bytes(-len(pcm) % MEDIA_FRAME_BYTES)
+        # Idle WebSocket channels emit no PCM. Prime the receiver before the
+        # burst, then clock a complete quiet frame past the padded signal tail.
+        # The correlated completion includes both guards; ACK policy stays in Link.
+        pcm = MEDIA_PREROLL + pcm + bytes(-len(pcm) % MEDIA_FRAME_BYTES) + MEDIA_POSTROLL
         try:
             async with asyncio.timeout(len(pcm) / (2 * audio.RATE) + 2):
                 await self.socket.send_json({"command": "START_MEDIA_BUFFERING"})

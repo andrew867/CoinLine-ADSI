@@ -52,14 +52,15 @@ tar -czf - .
 
 NOTICE_COMMAND = r'''
 set -eu
-{
-    printf '%s\0' /usr/share/doc /usr/share/common-licenses
-    for root in /usr/local/lib/python*; do
-        if [ -d "$root" ]; then
-            find "$root" -type f \( -iname 'LICENSE*' -o -iname 'COPYING*' -o -iname 'NOTICE*' -o -name 'AUTHORS' \) -print0
-        fi
-    done
-} | tar --null -T - -czf -
+notice_paths=$(mktemp)
+trap 'rm -f -- "$notice_paths"' EXIT
+printf '%s\0' /usr/share/doc /usr/share/common-licenses > "$notice_paths"
+for root in /usr/local/lib/python*; do
+    if [ -d "$root" ]; then
+        find "$root" -type f \( -iname 'LICENSE*' -o -iname 'COPYING*' -o -iname 'NOTICE*' -o -name 'AUTHORS' \) -print0 >> "$notice_paths"
+    fi
+done
+tar --null -T "$notice_paths" -czf -
 '''
 
 
@@ -143,7 +144,9 @@ def main():
             asset(spdx)
             licenses = args.output / f"{name}.notices.tar.gz"
             with licenses.open("xb") as target:
-                subprocess.run(["docker", "run", "--rm", "--network", "none", "--entrypoint", "sh", ref, "-c",
+                subprocess.run(["docker", "run", "--rm", "--pull", "never", "--network", "none", "--read-only",
+                                "--tmpfs", "/tmp:rw,noexec,nosuid,nodev,size=8m", "--cap-drop", "ALL",
+                                "--security-opt", "no-new-privileges", "--entrypoint", "sh", ref, "-c",
                                 NOTICE_COMMAND],
                                stdout=target, stderr=subprocess.PIPE, check=True, timeout=120)
             asset(licenses)

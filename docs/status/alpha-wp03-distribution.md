@@ -107,3 +107,11 @@ The actual corrected command was run against all five local `0915cdd` images. Ev
 The retained earlier terminal and Asterisk source archives were inspected without extracting their contents. Each includes 17 PJPROJECT-related license/copyright/author files, including bundled resampler, Speex, GSM, WebRTC, SRTP and other third-party notices. The terminal archive SHA-256 is `df175e27621cc59a44f9c22cd99be86fca02081823ae8d41c64fa7772f0d2770`; the Asterisk archive SHA-256 is `e6247d78ca08ab0d7b4bad100744e9e5b6330007413fbc18b9d3ccf7da0f4938`.
 
 This confirms retained notice files in those source archives. It does not identify every statically linked component, approve combined license terms or qualify a later archive. The final source/notice package must preserve the applicable bundled notices alongside the exact image and build materials. The repository's MIT license does not replace them.
+
+## Interrupted notice collection
+
+An actual isolated check on the local `0915cdd` app injected a file-walk failure while collecting installed Python notices. The previous pipeline returned exit 0 and a 297-entry archive despite that failure. This was an error-propagation defect in collection, not a change to the runtime's license files.
+
+The collector now completes a checked NUL-delimited path manifest before starting tar. Its image filesystem is read-only; a bounded 8 MiB temporary filesystem holds that manifest. Network access, additional capabilities and implicit image pulls are disabled. The same injected failure now exits 73 and produces no archive bytes. A real-shell unit regression also requires an unavailable walk to fail before any archive output.
+
+Actual normal collection then completed for all five local images. Entry counts and archive hashes matched the preceding successful common-license collection, including the full Debian texts and app Python/vendor notices. Final hosted collection still needs to pass on the selected candidate. This fix preserves the original finding records and does not grant distribution approval.

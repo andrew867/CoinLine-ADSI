@@ -17,9 +17,9 @@ ROOT = Path('/work')
 METADATA = json.loads(Path('/build-input/source.json').read_text())
 
 
-def run(command, name, cwd=ROOT, env=None):
+def run(command, name, cwd=ROOT, env=None, timeout=900):
     with (ROOT / (name + '.log')).open('x') as log:
-        subprocess.run(command, cwd=cwd, env=env, stdout=log, stderr=subprocess.STDOUT, check=True, timeout=900)
+        subprocess.run(command, cwd=cwd, env=env, stdout=log, stderr=subprocess.STDOUT, check=True, timeout=timeout)
 
 
 def output(command):
@@ -38,9 +38,11 @@ def abi(path):
 def environment():
     value = {'observed_at': datetime.now(timezone.utc).isoformat(),
              'hostname': socket.gethostname(), 'fqdn': socket.getfqdn(),
-             'hosts_file': Path('/etc/hosts').read_text(), 'resources': {}, 'processes': {}}
+             'hosts_file': Path('/etc/hosts').read_text(), 'resources': {}, 'processes': {},
+             'interfaces': socket.if_nameindex(), 'listener_wildcards': {}}
     for name in ('/proc/1/limits', '/proc/1/status', '/sys/fs/cgroup/pids.current',
-                 '/sys/fs/cgroup/pids.max', '/sys/fs/cgroup/memory.events', '/sys/fs/cgroup/cpu.stat'):
+                 '/sys/fs/cgroup/pids.max', '/sys/fs/cgroup/memory.events', '/sys/fs/cgroup/cpu.stat',
+                 '/proc/net/route', '/etc/resolv.conf', '/proc/net/tcp', '/proc/net/tcp6'):
         try:
             value['resources'][name] = Path(name).read_text()
         except OSError as error:
@@ -56,6 +58,12 @@ def environment():
             value[hostname] = {'addresses': socket.getaddrinfo(hostname, None)}
         except OSError as error:
             value[hostname] = {'error': str(error)}
+    for family in (socket.AF_INET6, socket.AF_INET):
+        try:
+            value['listener_wildcards'][str(int(family))] = {'result': socket.getaddrinfo(
+                None, '61003', family, socket.SOCK_STREAM, 0, socket.AI_PASSIVE | socket.AI_ADDRCONFIG)}
+        except OSError as error:
+            value['listener_wildcards'][str(int(family))] = {'error': str(error)}
     return value
 
 
@@ -124,6 +132,13 @@ def main():
     (ROOT / 'qualification.json').write_text(json.dumps(report, indent=2) + '\n')
     (ROOT / 'resolver.json').write_text(json.dumps(environment(), indent=2) + '\n')
     try:
+        routes = Path('/proc/net/route').read_text().splitlines()[1:]
+        assert all(line.split()[1] != '00000000' for line in routes), 'Upstream fixture has an outbound default route'
+        run(['make', 'runenv.py'], 'upstream-runenv', build)
+        run([sys.executable, str(source / 'src/tests/t_iprop.py'), '-v'], 'iprop-preflight',
+            build / 'tests', {**os.environ, 'PYTHONPATH': str(source / 'src/util'), 'PYTHONUNBUFFERED': '1'}, timeout=120)
+        report['iprop_case_passed'] = True
+        (ROOT / 'qualification.json').write_text(json.dumps(report, indent=2) + '\n')
         run(['make', '-j2', 'check'], 'upstream-checks', build)
     finally:
         (ROOT / 'environment-after.json').write_text(json.dumps(environment(), indent=2) + '\n')

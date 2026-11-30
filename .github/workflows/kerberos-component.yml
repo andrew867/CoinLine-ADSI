@@ -27,12 +27,16 @@ jobs:
             --entrypoint python3 kerberos-tools:experiment /checks/fetch_inputs.py
       - name: Start original offline package and library suite
         run: |
-          docker run --detach --name kerberos-check --network none --hostname kerberos-check --add-host kerberos-check:127.0.0.1 \
+          docker network create --internal kerberos-test
+          docker run --detach --name kerberos-check --network kerberos-test --hostname kerberos-check --dns 127.0.0.1 \
             --read-only --cap-drop ALL --security-opt no-new-privileges \
             --tmpfs /tmp:rw,nosuid,nodev,size=256m --cpus=2 \
             --mount type=volume,src=kerberos-inputs,dst=/inputs,readonly \
             --mount type=volume,src=kerberos-check,dst=/work \
             --entrypoint python3 kerberos-tools:experiment /checks/qualify.py
+          mkdir -p build/kerberos-network
+          docker network inspect kerberos-test > build/kerberos-network/network.json
+          docker inspect --format '{{json .HostConfig}}' kerberos-check > build/kerberos-network/host-config.json
       - name: Observe propagation without stopping the original suite
         run: python tests/kerberos/observe.py
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

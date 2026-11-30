@@ -1,5 +1,6 @@
 """Retain bounded experiment evidence, excluding package/library binaries."""
 import json
+import shutil
 from pathlib import Path
 import subprocess
 
@@ -13,6 +14,7 @@ for container in ('kerberos-fetch', 'kerberos-check'):
     log = subprocess.run(['docker', 'logs', container], capture_output=True)
     (output / (container + '.log')).write_bytes(log.stdout + log.stderr)
 files = ['qualification.json', 'resolver.json', 'environment-after.json', 'restore-quilt.log', 'source-package.log', 'build-dependencies.log', 'packages.log',
+         'upstream-runenv.log', 'iprop-preflight.log',
          'upstream-checks.log', 'allocation-compile.log', 'security-compile.log',
          'security-baseline.log', 'security-patched.log', 'candidate/prepared.json',
          'candidate/unpack.log', 'candidate/CVE-2026-71199.patch.check.log',
@@ -35,4 +37,6 @@ if image.returncode == 0:
     records['tools_image_id'] = value['Id']
 records['runtime_workflows_qualified'] = False
 records['binary_artifacts_retained'] = False
+for path in Path('build/kerberos-network').glob('*.json'):
+    shutil.copyfile(path, output / ('network-' + path.name))
 (output / 'experiment.json').write_text(json.dumps(records, indent=2) + '\n')

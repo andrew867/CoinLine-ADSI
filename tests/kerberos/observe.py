@@ -29,6 +29,10 @@ try:
                     result = subprocess.run(['docker', 'cp', 'kerberos-check:/work/candidate/source/build/' + path,
                         str(output / (prefix + '-' + path.replace('/', '-')))], capture_output=True, timeout=15)
                     snapshot['files'][path] = {'copied': result.returncode == 0}
+                for name in ('iprop-preflight.log', 'upstream-checks.log'):
+                    result = subprocess.run(['docker', 'cp', 'kerberos-check:/work/' + name,
+                        str(output / (prefix + '-' + name))], capture_output=True, timeout=15)
+                    snapshot['files'][name] = {'copied': result.returncode == 0}
                 records['snapshots'].append(snapshot)
                 if number < 2:
                     time.sleep(10)

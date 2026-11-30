@@ -58,6 +58,14 @@ The probe uses the terminal's pinned PJPROJECT 2.16 archive/checksum. These app/
 
 Standalone report SHA-256: `52f4b470dc0a65e437519b3dc6227f9c94086bd13e09b865d6ef52a997bb6c70`. Reproducible packet report SHA-256: `f93506541c0a6ea6833c6a9ca4c19052452935bbc11633a33e7b5be416f10182`. Captures remain private. The first parser assertion treated RTCP as RTP. Inspection identified the control packets; the corrected parser counts them separately and retains the RTP payload, length and continuity assertions.
 
+## Hosted capture ownership
+
+The [first hosted fixture run](https://github.com/andrew867/CoinLine-ADSI/actions/runs/46486696018) passed all five voice cases, then failed the unchanged ten-second capture-ready check. A later run retained the same startup failure. This is a failed whole job, separate from its passing call cases.
+
+The Linux ownership tuple was reproduced with an actual private volume: a UID 0 process with only `NET_RAW` opened its raw socket, then received `PermissionError` writing a UID 1001-owned `0700` directory. The Windows bind mount had not exposed this boundary. The capture now writes to its own fresh root-owned private volume on a read-only container root. After exit, Docker copies the evidence file into the caller-owned private output directory. No extra capability, widened directory permission or longer startup deadline is used. Capture startup also retains categorical failure state without publishing raw logs or packet contents.
+
+The actual unchanged ready check, 15-second capture completion and stopped-volume file copy passed with UID 0, directory mode `0700`, effective capability mask `0x2000` (`NET_RAW` only) and a read-only root. This storage check generated no SIP traffic and produced an empty capture header; it does not substitute for the final hosted call/packet workflow. Report SHA-256: `dcb7be715b45c6047dd42d58e767db9cad4419a587542711236a19ce683ec0fb`. The initial audit compared Docker's `CAP_NET_RAW` spelling literally with `NET_RAW`; that failure is retained, and the corrected audit preserves the exact effective-capability assertion. Final hosted qualification remains required.
+
 ## Acceptance sequence
 
 1. Freeze the new peer's source/image/configuration, generated-credential receipt, exact destination, private network and actual media addresses. Verify that other destinations and invalid credentials cannot create an answered call.

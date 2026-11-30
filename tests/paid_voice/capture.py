@@ -1,6 +1,8 @@
 """Bounded passive capture for a newly isolated voice fixture namespace."""
 
 import argparse
+import os
+from pathlib import Path
 import select
 import socket
 import struct
@@ -14,6 +16,10 @@ def main():
     args = parser.parse_args()
     if not 5 <= args.seconds <= 120:
         parser.error('Capture must be bounded to 5 through 120 seconds.')
+    parent = Path(args.output).parent
+    parent.mkdir(parents=True, exist_ok=True)
+    parent.chmod(0o700)
+    os.umask(0o077)
     with socket.socket(socket.AF_PACKET, socket.SOCK_RAW, socket.htons(3)) as receiver:
         receiver.bind(('eth0', 0))
         with open(args.output, 'xb') as target:

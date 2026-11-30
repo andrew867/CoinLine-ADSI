@@ -43,6 +43,13 @@ def main():
               "profile": "standard", "results": {}, "limitations": ["Not an approved release or complete AT gate report."]}
     env = isolated_environment()
     compose = ["docker", "compose", "--profile", "verify"]
+    assets = [document["source_bundle"], *(asset for inventory in document["runtime_inventory"].values() for asset in inventory),
+              *(value["module_inventory"] for value in document["components"].values() if "module_inventory" in value)]
+    for asset in assets:
+        path = candidate.parent / asset["name"]
+        if path.name != asset["name"] or not path.is_file() or sha256(path) != asset["sha256"]:
+            parser.error("Missing or mismatched candidate source or inventory asset.")
+    report["results"]["artifact_identity"] = "PASS"
 
     def step(name, command, *, cwd=ROOT, inputs=None, override=None):
         print(f"Candidate verification: {name}", flush=True)
@@ -76,6 +83,9 @@ def main():
         verify_services()
         step("module_inventory", ["sh", "tests/check-modules.sh"])
         python("pcm_vectors", "check_pcm.py")
+        fixture_directory = candidate.parent / "long-frame"
+        fixture_directory.mkdir()
+        python("long_pcm_fixture", "alpha_pcm_fixture.py", "--output", str(fixture_directory), "--verify")
         step("native_asterisk_comparison", ["sh", "tests/smoke.sh"])
         python("admission", "check_admission.py")
         python("dtmf", "live_dtmf.py")

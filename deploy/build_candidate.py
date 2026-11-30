@@ -129,6 +129,10 @@ def main():
     commit = command("git", "rev-parse", "HEAD", capture=True).stdout.strip()
     if not re.fullmatch(r"[0-9a-f]{40}", commit):
         raise ValueError("Invalid source revision.")
+    source = args.output.parent / "source.tar.gz"
+    if source.exists():
+        raise ValueError("Choose a fresh candidate source bundle path.")
+    command("git", "archive", "--format=tar.gz", "--prefix=coinline-adsi/", f"--output={source.resolve()}", commit)
     needed = {"app", "gateway", "terminal", "reference", *(PROFILES[profile][1] for profile in args.profiles)}
     components = {}
     inventories = {}
@@ -159,6 +163,7 @@ def main():
     candidate = {"candidate_version": 1, "candidate_only": True, "source_commit": commit,
                  "created_utc": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
                  "profiles": sorted(set(args.profiles)), "components": components, "runtime_inventory": inventories,
+                 "source_bundle": {"name": source.name, "sha256": sha256(source)},
                  "compose": {"files": {name: sha256(ROOT / name) for name in sorted(COMPOSE_FILES)},
                              "compose_minimum": "2.24.4", "python_minimum": "3.11",
                              "schema_version": f"sha256:{schema_identity}", "graph_version": 1}}

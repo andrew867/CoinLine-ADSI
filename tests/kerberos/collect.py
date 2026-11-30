@@ -12,12 +12,15 @@ for container in ('kerberos-fetch', 'kerberos-check'):
     records[container] = json.loads(state.stdout) if state.returncode == 0 else {'not_created': True}
     log = subprocess.run(['docker', 'logs', container], capture_output=True)
     (output / (container + '.log')).write_bytes(log.stdout + log.stderr)
-files = ['qualification.json', 'source-package.log', 'build-dependencies.log', 'packages.log',
+files = ['qualification.json', 'resolver.json', 'environment-after.json', 'restore-quilt.log', 'source-package.log', 'build-dependencies.log', 'packages.log',
          'upstream-checks.log', 'allocation-compile.log', 'security-compile.log',
          'security-baseline.log', 'security-patched.log', 'candidate/prepared.json',
          'candidate/unpack.log', 'candidate/CVE-2026-71199.patch.check.log',
          'candidate/CVE-2026-71199.patch.apply.log', 'candidate/CVE-2026-119079.patch.check.log',
-         'candidate/CVE-2026-119079.patch.apply.log']
+         'candidate/CVE-2026-119079.patch.apply.log',
+         'candidate/source/build/lib/krb5/ccache/testlog',
+         'candidate/source/build/lib/krb5/ccache/testdir/krb5.conf',
+         'candidate/source/build/lib/krb5/ccache/testdir/kdc.conf']
 for name in files:
     subprocess.run(['docker', 'cp', 'kerberos-check:/work/' + name,
                     str(output / name.replace('/', '-'))], capture_output=True)

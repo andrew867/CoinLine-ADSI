@@ -1,5 +1,4 @@
 /* Bounded synthetic inputs through the real exported library interfaces. */
-#define _GNU_SOURCE
 #include "k5-int.h"
 #include <assert.h>
 #include <dlfcn.h>
@@ -7,6 +6,27 @@
 
 static void (*allocation_begin)(size_t);
 static void (*allocation_end)(size_t *, size_t *);
+static int baseline;
+
+static void fixture(const char *name, const krb5_data *data)
+{
+    char path[128];
+    unsigned char *saved;
+    FILE *stream;
+    assert(snprintf(path, sizeof(path), "fixtures/%s", name) > 0);
+    stream = fopen(path, baseline ? "wbx" : "rb");
+    assert(stream != NULL);
+    if (baseline) {
+        assert(fwrite(data->data, 1, data->length, stream) == data->length);
+    } else {
+        saved = malloc(data->length + 1);
+        assert(saved != NULL);
+        assert(fread(saved, 1, data->length + 1, stream) == data->length);
+        assert(memcmp(saved, data->data, data->length) == 0);
+        free(saved);
+    }
+    assert(fclose(stream) == 0);
+}
 
 static krb5_error_code cammac(krb5_context context, int keyed, int corrupt)
 {
@@ -40,6 +60,7 @@ static krb5_error_code cammac(krb5_context context, int keyed, int corrupt)
     if (corrupt)
         verifier.checksum.contents[0] ^= 1;
     assert(encode_krb5_cammac(&cam, &encoded_cam) == 0);
+    fixture(!keyed ? "unkeyed.der" : corrupt ? "keyed-corrupt.der" : "keyed-valid.der", encoded_cam);
     container.ad_type = KRB5_AUTHDATA_CAMMAC;
     container.length = encoded_cam->length;
     container.contents = (unsigned char *)encoded_cam->data;
@@ -58,7 +79,7 @@ static krb5_error_code cammac(krb5_context context, int keyed, int corrupt)
     return result;
 }
 
-static void sequence(krb5_context context, size_t count, int baseline)
+static void sequence(krb5_context context, size_t count)
 {
     krb5_authdata element = {0}, **elements, **decoded = NULL;
     krb5_data *encoded = NULL, malformed;
@@ -72,6 +93,7 @@ static void sequence(krb5_context context, size_t count, int baseline)
     for (i = 0; i < count; i++)
         elements[i] = &element;
     assert(encode_krb5_authdata(elements, &encoded) == 0);
+    fixture(count == 128 ? "sequence-128.der" : "sequence-256.der", encoded);
     allocation_begin(count * sizeof(*elements));
     assert(decode_krb5_authdata(encoded, &decoded) == 0);
     allocation_end(&reallocs, &array_allocations);
@@ -103,7 +125,6 @@ int main(int argc, char **argv)
 {
     krb5_context context = NULL;
     krb5_error_code unkeyed, valid, invalid;
-    int baseline;
     Dl_info loaded;
     assert(argc == 2);
     assert(!strcmp(argv[1], "baseline") || !strcmp(argv[1], "patched"));
@@ -121,9 +142,9 @@ int main(int argc, char **argv)
     printf("{\"mode\":\"%s\",\"loaded_library\":\"%s\",\"cammac\":{"
            "\"keyed_valid\":%d,\"keyed_corrupt\":%d,\"unkeyed\":%d},\"sequences\":[",
            argv[1], loaded.dli_fname, valid, invalid, unkeyed);
-    sequence(context, 128, baseline);
+    sequence(context, 128);
     printf(",");
-    sequence(context, 256, baseline);
+    sequence(context, 256);
     printf("]}\n");
     krb5_free_context(context);
     return 0;

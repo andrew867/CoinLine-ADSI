@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import socket
 import subprocess
 import sys
 
@@ -34,6 +35,30 @@ def abi(path):
             'symbols': sorted(' '.join(line.split()[:2]) for line in symbols.splitlines())}
 
 
+def environment():
+    value = {'observed_at': datetime.now(timezone.utc).isoformat(),
+             'hostname': socket.gethostname(), 'fqdn': socket.getfqdn(),
+             'hosts_file': Path('/etc/hosts').read_text(), 'resources': {}, 'processes': {}}
+    for name in ('/proc/1/limits', '/proc/1/status', '/sys/fs/cgroup/pids.current',
+                 '/sys/fs/cgroup/pids.max', '/sys/fs/cgroup/memory.events', '/sys/fs/cgroup/cpu.stat'):
+        try:
+            value['resources'][name] = Path(name).read_text()
+        except OSError as error:
+            value['resources'][name] = {'error': str(error)}
+    for process in Path('/proc').iterdir():
+        if process.name.isdigit():
+            try:
+                value['processes'][process.name] = (process / 'cmdline').read_bytes().replace(b'\0', b' ').decode()
+            except OSError as error:
+                value['processes'][process.name] = {'error': str(error)}
+    for hostname in {value['hostname'], value['fqdn'], 'localhost'}:
+        try:
+            value[hostname] = {'addresses': socket.getaddrinfo(hostname, None)}
+        except OSError as error:
+            value[hostname] = {'error': str(error)}
+    return value
+
+
 def main():
     installed = output(['dpkg-query', '-W', '-f=${source:Version}', 'libkrb5-3'])
     if installed != METADATA['version']:
@@ -55,26 +80,54 @@ def main():
     # -nc preserves the source and build tree; no clean target is invoked.
     run(['dpkg-buildpackage', '-B', '-us', '-uc', '-nc', '-j2'], 'packages', source)
     build = source / 'build'
-    run(['make', '-j2', 'check'], 'upstream-checks', build)
+    # Packaging unapplies quilt. Restore it before any subsequent upstream build.
+    run(['dpkg-source', '--before-build', str(source)], 'restore-quilt', ROOT / 'candidate')
+    applied = (source / '.pc/applied-patches').read_text().splitlines()
+    assert all(patch['name'] in applied for patch in METADATA['patches'])
+    packages = {}
+    installed_root = ROOT / 'installed'
+    installed_root.mkdir()
+    for package in ('libkrb5-3', 'libk5crypto3', 'libkrb5support0', 'libgssapi-krb5-2'):
+        paths = list((ROOT / 'candidate').glob(package + '_*.deb'))
+        assert len(paths) == 1, package
+        path = paths[0]
+        assert output(['dpkg-deb', '-f', str(path), 'Version']) == METADATA['backport_version']
+        run(['dpkg-deb', '-x', str(path), str(installed_root)], 'extract-' + package)
+        packages[package] = {'file': path.name, 'sha256': hashlib.sha256(path.read_bytes()).hexdigest(),
+                             'version': METADATA['backport_version']}
+    patched_lib = installed_root / 'usr/lib/x86_64-linux-gnu'
     run(['cc', '-shared', '-fPIC', '-o', str(ROOT / 'allocation.so'), '/checks/allocation.c'], 'allocation-compile')
-    run(['cc', '-g', '-Wall', '-Wextra', '-Werror', '-I' + str(build / 'include'),
-         '-I' + str(source / 'src/include'), '/checks/security.c', '-L' + str(build / 'lib'),
-         '-lkrb5', '-lk5crypto', '-lkrb5support', '-lcom_err', '-ldl', '-o', str(ROOT / 'security')], 'security-compile')
+    run(['cc', '-g', '-Wall', '-Wextra', '-Werror', '-isystem', str(build / 'include'),
+         '-isystem', str(source / 'src/include'), '/checks/security.c', '-L' + str(patched_lib),
+         '-l:libkrb5.so.3', '-l:libk5crypto.so.3', '-l:libkrb5support.so.0',
+         '-lcom_err', '-ldl', '-o', str(ROOT / 'security')], 'security-compile')
     reports = {}
+    (ROOT / 'fixtures').mkdir()
     for mode in ('baseline', 'patched'):
         env = {**os.environ, 'LD_PRELOAD': str(ROOT / 'allocation.so')}
-        env['LD_LIBRARY_PATH'] = '/usr/lib/x86_64-linux-gnu' if mode == 'baseline' else str(build / 'lib')
+        env['LD_LIBRARY_PATH'] = '/usr/lib/x86_64-linux-gnu' if mode == 'baseline' else str(patched_lib)
         run([str(ROOT / 'security'), mode], 'security-' + mode, env=env)
         reports[mode] = json.loads((ROOT / ('security-' + mode + '.log')).read_text())
+        expected = Path(env['LD_LIBRARY_PATH']) / 'libkrb5.so.3'
+        assert Path(reports[mode]['loaded_library']).resolve() == expected.resolve()
     libraries = {}
     for library in ('libkrb5.so.3', 'libk5crypto.so.3', 'libkrb5support.so.0', 'libgssapi_krb5.so.2'):
         before = abi(Path('/usr/lib/x86_64-linux-gnu') / library)
-        after = abi(build / 'lib' / library)
+        after = abi(patched_lib / library)
         assert all(before[key] == after[key] for key in ('soname', 'symbols', 'needed')), library
         libraries[library] = {'baseline': before, 'patched': after, 'same_soname_and_versioned_symbols': True}
     report = {'source_version': installed, 'backport_version': METADATA['backport_version'],
-              'security': reports, 'libraries': libraries,
-              'package_build_passed': True, 'upstream_checks_passed': True, 'runtime_workflows_qualified': False}
+              'packages': packages, 'security': reports, 'libraries': libraries,
+              'identical_input_fixtures': {path.name: {'bytes': path.stat().st_size,
+                  'sha256': hashlib.sha256(path.read_bytes()).hexdigest()} for path in (ROOT / 'fixtures').glob('*.der')},
+              'package_build_passed': True, 'upstream_checks_passed': False, 'runtime_workflows_qualified': False}
+    (ROOT / 'qualification.json').write_text(json.dumps(report, indent=2) + '\n')
+    (ROOT / 'resolver.json').write_text(json.dumps(environment(), indent=2) + '\n')
+    try:
+        run(['make', '-j2', 'check'], 'upstream-checks', build)
+    finally:
+        (ROOT / 'environment-after.json').write_text(json.dumps(environment(), indent=2) + '\n')
+    report['upstream_checks_passed'] = True
     (ROOT / 'qualification.json').write_text(json.dumps(report, indent=2) + '\n')
     print(json.dumps({'package_build_passed': True, 'security': reports,
                       'abi_libraries': len(libraries), 'runtime_workflows_qualified': False}))

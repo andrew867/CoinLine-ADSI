@@ -164,6 +164,7 @@ def main():
                  "created_utc": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
                  "profiles": sorted(set(args.profiles)), "components": components, "runtime_inventory": inventories,
                  "source_bundle": {"name": source.name, "sha256": sha256(source)},
+                 "shadybank_contract": json.loads((ROOT / "deploy/shadybank-contract.json").read_text(encoding="utf-8")),
                  "compose": {"files": {name: sha256(ROOT / name) for name in sorted(COMPOSE_FILES)},
                              "compose_minimum": "2.24.4", "python_minimum": "3.11",
                              "schema_version": f"sha256:{schema_identity}", "graph_version": 1}}

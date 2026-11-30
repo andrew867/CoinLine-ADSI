@@ -1,0 +1,10 @@
+{
+  "repository": "https://github.com/andrew867/shadybank",
+  "version": "v0.1.0-alpha.1",
+  "commit": "4fb8fc3f78c2ae60e5cd8ffec0a097ee1feed910",
+  "tag_object": "8b3621db31d9b87926aa338d74b2245b1a7ee9da",
+  "contract": "member-api-v1",
+  "release_manifest_sha256": "8d7bd0663f60d9570bfce5562548f4e6ac74ee7c2513932c6ffb10dc0f711673",
+  "test": "tests/test_adsi_contract.py",
+  "distribution": "reference only, no ShadyBank source or image included"
+}

@@ -21,7 +21,7 @@ def validate(manifest: Path, root: Path, commit: str, tag: str, namespace: str) 
     require(Draft202012Validator(schema, format_checker=FormatChecker()).is_valid(document), "Release schema is invalid.")
     require(document["source_commit"] == commit and document["release_tag"] == tag, "Release source or tag differs.")
     for name, component in document["components"].items():
-        if name != "postgres":
+        if name != "postgres" or component["repository"] == f"{namespace}/postgres":
             require(component["repository"] == f"{namespace}/{name.replace('_', '-')}", "Component not in the approved publication namespace.")
             require(component["revision"] == commit, "Component source revision differs.")
         else:
@@ -50,6 +50,11 @@ def validate(manifest: Path, root: Path, commit: str, tag: str, namespace: str) 
             report.get("ci_run") == document["verification"]["ci_run"] and
             report.get("components") == {name: value["digest"] for name, value in document["components"].items()},
             "Approval report does not match the exact source, images, CI run and gate set.")
+    review = json.loads((manifest.parent / chain["review_report"]["name"]).read_text(encoding="utf-8"))
+    require(review.get("distribution_approved") is True and review.get("unresolved") == [] and
+            review.get("source_commit") == commit and
+            review.get("components") == {name: value["digest"] for name, value in document["components"].items()},
+            "Distribution review has unresolved findings or differs from the candidate.")
     return document
 
 

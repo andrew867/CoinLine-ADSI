@@ -14,10 +14,19 @@ COPY terminal-emu/*.cpp terminal-emu/*.hpp ./
 RUN c++ -std=c++20 -O2 -Wall -Wextra -Werror main.cpp terminal.cpp -o terminal-emu \
     $(pkg-config --static --cflags --libs libpjproject spandsp)
 
+FROM build AS source-archive
+RUN mkdir -p /distribution && tar -czf /distribution/terminal-build-source.tar.gz \
+    --exclude='*.o' --exclude='*.a' --exclude='*.so' --exclude='*.so.*' -C / pjproject terminal
+
+FROM scratch AS source-export
+COPY --from=source-archive /distribution/ /
+
 FROM debian:bookworm-slim@sha256:abd67ffcfa541b485a3dff59865ab629aa048a6c613e639d36e7456b0b229241
-RUN apt-get update && apt-get install -y --no-install-recommends libspandsp2=0.0.6+dfsg-2+b1 libssl3 libstdc++6 \
+RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends libspandsp2=0.0.6+dfsg-2+b1 libssl3 libstdc++6 \
     && useradd --system --uid 10003 terminal \
     && install -d -o terminal -g terminal /var/lib/terminal
 COPY --from=build /terminal/terminal-emu /usr/local/bin/terminal-emu
+COPY --from=build /pjproject/COPYING /usr/share/doc/coinline-pjproject/COPYING
+COPY LICENSE /usr/share/doc/coinline-adsi/LICENSE
 USER terminal
 ENTRYPOINT ["terminal-emu"]

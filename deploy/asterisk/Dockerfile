@@ -31,7 +31,7 @@ COPY --chmod=755 deploy/asterisk/build-co-lan.sh /build/
 RUN /build/build-co-lan.sh
 
 FROM debian:bookworm-slim@sha256:abd67ffcfa541b485a3dff59865ab629aa048a6c613e639d36e7456b0b229241 AS runtime
-RUN apt-get update && apt-get install -y --no-install-recommends \
+RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends \
     ca-certificates libedit2 libjansson4 libsqlite3-0 libssl3 libxml2 libuuid1 \
     && useradd --system --uid 10001 --home-dir /var/lib/asterisk asterisk \
     && install -d -o asterisk -g asterisk /run/asterisk /var/log/asterisk /var/spool/asterisk /var/lib/asterisk
@@ -40,6 +40,8 @@ COPY deploy/asterisk/config/ /etc/coinline/
 ENTRYPOINT ["/usr/local/bin/coinline-asterisk"]
 HEALTHCHECK --interval=5s --timeout=3s --start-period=12s CMD ["asterisk", "-C", "/run/asterisk/asterisk.conf", "-rx", "core show uptime"]
 COPY --from=source /image/usr/lib/libasterisk*.so.* /usr/lib/
+COPY --from=source /src/COPYING /src/LICENSE /usr/share/doc/coinline-asterisk/
+COPY LICENSE /usr/share/doc/coinline-adsi/LICENSE
 
 FROM runtime AS gateway
 COPY --from=source /image/usr/sbin/asterisk /usr/sbin/
@@ -80,3 +82,10 @@ COPY --from=source /profiles/native/allowlist /opt/coinline/modules
 COPY --chown=asterisk:asterisk --from=source /image/var/lib/asterisk/ /var/lib/asterisk/
 USER asterisk
 CMD ["native"]
+
+FROM source AS source-archive
+RUN mkdir -p /distribution && tar -czf /distribution/asterisk-build-source.tar.gz \
+    --exclude='*.o' --exclude='*.a' --exclude='*.so' --exclude='*.so.*' -C / src build
+
+FROM scratch AS source-export
+COPY --from=source-archive /distribution/ /

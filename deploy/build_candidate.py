@@ -29,10 +29,10 @@ BUILD = {
     "gateway_emu": ("deploy/asterisk/Dockerfile", "gateway-emu", ()),
     "gateway_co_lan": ("deploy/asterisk/Dockerfile", "gateway-co-lan", ("ADSI_NATIVE_MAIL=1",)),
     "gateway_native": ("deploy/asterisk/Dockerfile", "gateway-native", ("ADSI_NATIVE_MAIL=1",)),
+    "postgres": ("deploy/postgres/Dockerfile", None, ()),
 }
 MODULE_COMPONENTS = {"gateway", "reference", "gateway_emu", "gateway_co_lan", "gateway_native"}
 PLATFORM = "linux/amd64"
-POSTGRES = "docker.io/library/postgres@sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7"
 
 
 def command(*argv, capture=False):
@@ -73,7 +73,7 @@ def record(ref: str, revision: str, component: str, directory: Path) -> dict:
     info = json.loads(command("docker", "image", "inspect", "--format", "{{json .}}", ref, capture=True).stdout)
     if f"{info['Os']}/{info['Architecture']}" != PLATFORM:
         raise ValueError("Image does not match the candidate platform.")
-    if component != "postgres" and (info["Config"].get("Labels") or {}).get("org.opencontainers.image.revision") != revision:
+    if (info["Config"].get("Labels") or {}).get("org.opencontainers.image.revision") != revision:
         raise ValueError("Image revision label differs from the candidate source commit.")
     repository, digest = ref.split("@", 1)
     manifest = raw_manifest(ref)
@@ -133,7 +133,7 @@ def main():
     if source.exists():
         raise ValueError("Choose a fresh candidate source bundle path.")
     command("git", "archive", "--format=tar.gz", "--prefix=coinline-adsi/", f"--output={source.resolve()}", commit)
-    needed = {"app", "gateway", "terminal", "reference", *(PROFILES[profile][1] for profile in args.profiles)}
+    needed = {"app", "gateway", "terminal", "reference", "postgres", *(PROFILES[profile][1] for profile in args.profiles)}
     components = {}
     inventories = {}
     for component in BUILD:
@@ -155,9 +155,6 @@ def main():
         inventories[component] = inventory(ref, component, args.output.parent)
         print(f"Recorded candidate component {component}.", flush=True)
 
-    command("docker", "pull", "--platform", PLATFORM, POSTGRES)
-    components["postgres"] = record(POSTGRES, POSTGRES.split("@", 1)[1], "postgres", args.output.parent)
-    inventories["postgres"] = inventory(POSTGRES, "postgres", args.output.parent)
     migration_files = sorted((ROOT / "service/coinline_adsi/migrations").glob("*.sql"))
     schema_identity = hashlib.sha256("\n".join(f"{path.name}:{sha256(path)}" for path in migration_files).encode()).hexdigest()
     candidate = {"candidate_version": 1, "candidate_only": True, "source_commit": commit,

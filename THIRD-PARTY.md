@@ -1,0 +1,11 @@
+# Third-party software and data
+
+The repository MIT license covers project-owned source. Distributed dependencies retain their own licenses and copyright notices.
+
+The gateway and reference images contain Asterisk and selected bundled dependencies. The standalone terminal links PJPROJECT and SpanDSP. Distribute the resulting executables in accordance with their applicable GPL/LGPL terms, with exact corresponding source and build materials. The MIT grant on the original CoinLine files remains available. Asterisk's upstream license separately addresses external ARI applications and linking exceptions. See the [Asterisk versioned license](https://github.com/asterisk/asterisk/blob/22.12.0/LICENSE) and [PJPROJECT license](https://github.com/pjsip/pjproject/blob/2.16/COPYING).
+
+Image notices are retained under `/usr/share/doc`, including the project license, Asterisk's `COPYING` and `LICENSE`, PJPROJECT's `COPYING`, installed Debian copyright files, Python distribution licenses and the console dependency notices. The matching project source archive includes the build recipes and original reference module. The source export targets retain the actual Asterisk and terminal build source trees, including selected third-party sources and configuration.
+
+The release distribution review must identify the exact image and platform digests, installed package versions, license texts, corresponding source archives, SBOMs, provenance and scan disposition. `deploy/distribution.py` collects evidence and retains unresolved findings. `deploy/python_sources.py` downloads published Python source distributions and checks their metadata hashes. Debian source archives are collected using the installed source package versions. These collection tools do not grant approval by themselves; the release validator requires the reviewed result for the same source and images.
+
+The bundled airport index derives from the public OurAirports dataset, as documented in [extra services](docs/plan/extra-services.md). CNA and Metrobus snapshots and provider responses are operator inputs and are excluded from release assets. ShadyBank is referenced by its [released contract](deploy/shadybank-contract.json); its source and images are excluded from this distribution. Optional native-mail sounds require their separate attribution review before distribution of that profile.

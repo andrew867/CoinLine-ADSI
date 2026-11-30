@@ -105,7 +105,7 @@ class BootstrapTests(unittest.TestCase):
                 bootstrap.run(args, root=root)
             self.assertEqual(len(calls), 4)
             self.assertEqual(calls[1][0][-2:], ["config", "-q"])
-            self.assertEqual(calls[2][0][-5:], ["build", "gateway", "app", "terminal-emu", "reference"])
+            self.assertEqual(calls[2][0][-6:], ["build", "db", "gateway", "app", "terminal-emu", "reference"])
             self.assertEqual(calls[3][0][-6:], ["up", "-d", "--no-build", "--wait", "gateway", "app"])
             self.assertNotIn("ADSI_ADMIN_PASSWORD", calls[3][1]["env"])
             self.assertNotIn("COMPOSE_PROJECT_NAME", calls[3][1]["env"])

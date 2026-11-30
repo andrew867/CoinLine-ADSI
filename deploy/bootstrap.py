@@ -101,7 +101,8 @@ def configure(root: Path, args):
 
     _, _, overlays, app_var, gateway_var, terminal_var = PROFILES[args.profile]
     defaults.update({app_var: f"{project}-app", gateway_var: f"{project}-gateway",
-                     terminal_var: f"{project}-terminal", "ADSI_REFERENCE_IMAGE": f"{project}-reference"})
+                     terminal_var: f"{project}-terminal", "ADSI_REFERENCE_IMAGE": f"{project}-reference",
+                     "ADSI_POSTGRES_IMAGE": f"{project}-postgres"})
     created = initialize(path, defaults)
     return project, path, web_port, overlays, created
 
@@ -164,7 +165,7 @@ def run(args, root=ROOT):
         return
     if images is None:
         print("Building the source images; the first Asterisk and handset build takes a long time.", flush=True)
-        command([*compose, "build", "gateway", "app", "terminal-emu", "reference"])
+        command([*compose, "build", "db", "gateway", "app", "terminal-emu", "reference"])
     else:
         for image in dict.fromkeys(images.values()):
             command(["docker", "pull", image])

@@ -32,8 +32,13 @@ class ReleaseValidationTests(unittest.TestCase):
                        "ci_run": self.document["verification"]["ci_run"],
                        "components": {name: value["digest"] for name, value in self.document["components"].items()}}
         self.manifest = self.root / "coinline-release.json"
+        self.review = {"distribution_approved": True, "unresolved": [], "source_commit": self.commit,
+                       "components": {name: value["digest"] for name, value in self.document["components"].items()}}
 
     def write(self):
+        review = self.root / "review.json"
+        review.write_text(json.dumps(self.review), encoding="utf-8")
+        self.document["supply_chain"]["review_report"] = {"name": review.name, "sha256": alpha_manifest.sha256(review)}
         report = self.root / "report.json"
         report.write_text(json.dumps(self.report), encoding="utf-8")
         self.document["verification"]["report"] = {"name": report.name, "sha256": alpha_manifest.sha256(report)}
@@ -71,4 +76,10 @@ class ReleaseValidationTests(unittest.TestCase):
         self.document["components"]["gateway"]["revision"] = self.commit
         self.document["verification"]["cases"]["AT06"] = "NOT APPLICABLE"
         with self.assertRaisesRegex(ValueError, "schema"):
+            self.validate()
+
+    def test_unresolved_distribution_review_rejected(self):
+        self.review["distribution_approved"] = False
+        self.review["unresolved"] = ["Synthetic unresolved source inventory"]
+        with self.assertRaisesRegex(ValueError, "Distribution review"):
             self.validate()

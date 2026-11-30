@@ -19,3 +19,19 @@ The standard candidate builder records SHA-256 image references, Linux amd64 pla
 Initial tracked-source inspection found no environment file, firmware image, database, packet capture, audio recording or archive with the inspected extensions. The candidate workflow now runs a nonprinting preflight for selected private artifact types and credential markers. Its synthetic detection tests passed. The builder also archives the exact tracked project source and records the archive checksum. Those checks do not establish full history, binary layer or secret-scanner coverage, and the project source archive alone is not corresponding source for every distributed dependency.
 
 Before AT03 can pass, collect and verify the actual image SBOM and provenance records, annotated notices, exact corresponding-source/build materials, dependency/image scan results and a reviewed disposition of findings. Verify the release artifact contents and scan the staged distribution, not just the Git checkout. No binary release approval or third-party redistribution clearance follows from this inventory alone.
+
+## Actual initial image review
+
+Candidate `ccefe4d8c350c87886397de227925731581452a8` was examined using checksum-verified Syft 1.57.2 and Trivy 0.76.2. SPDX reports, runtime notice archives, platform-subject-verified build provenance for the project images and vulnerability/license/secret scan reports were collected. These are package findings from the scanner; exploitability and vendor status require review.
+
+| Image | SBOM packages | High/critical package findings | Findings with an available fix | Secret matches |
+| --- | ---: | ---: | ---: | ---: |
+| App | 167 | 62 | 18 | 0 |
+| Gateway | 103 | 65 | 19 | 0 |
+| Reference | 103 | 65 | 19 | 0 |
+| Terminal | 101 | 56 | 19 | 0 |
+| PostgreSQL | 169 | 145 | 33 | 1 |
+
+The PostgreSQL match is the upstream image's demonstration snakeoil TLS key. No user credential was found in that match. The reviewed packaging change removes those exact demonstration key/certificate files from the derived image, applies available Debian runtime updates and pins remediated Authlib/cryptography and packaging tools. The app gains console license texts, and the gateway/terminal gain their explicit upstream license files. These new images must be rebuilt and rescanned before the table can be replaced with their results.
+
+The [third-party distribution notes](../../THIRD-PARTY.md) describe the source and notice materials. A release cannot pass using a collector report that still says `distribution_approved: false`; the full release validator checks that the reviewed source/digest set matches and contains no unresolved findings. Final Debian/Python/native source coverage and dispositions remain open until their exact artifacts are collected and reviewed.

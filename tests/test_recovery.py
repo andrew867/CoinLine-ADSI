@@ -1,3 +1,4 @@
+import base64
 import io
 import tarfile
 import tempfile
@@ -18,7 +19,10 @@ class RecoveryTests(unittest.TestCase):
         self.assertEqual(unseal(data, key), entries)
         with self.assertRaises(InvalidToken):
             unseal(data, Fernet.generate_key())
-        changed = data[:-20] + b"A" + data[-19:]
+        authenticated = bytearray(base64.urlsafe_b64decode(data))
+        authenticated[-1] ^= 1
+        changed = base64.urlsafe_b64encode(authenticated)
+        self.assertNotEqual(changed, data)
         with self.assertRaises(InvalidToken):
             unseal(changed, key)
 

@@ -15,3 +15,11 @@ The recorded standard images include Kerberos source version `1.20.1-2+deb12u5`.
 The [71199 publisher fix](https://github.com/krb5/krb5/commit/18142c9c3a3c2e16d8469aff342b02a28f0b468c) rejects unkeyed CAMMAC verifier checksums in the shared library's `check_svcver()` and the KDC check. The [119079 publisher fix](https://github.com/krb5/krb5/commit/782e5ac4fb1496a79de0b87e1fc485f897e97d6d) counts and validates ASN.1 sequence elements before allocating their array. Its scope includes application servers, as stated in the [1.22.3 release change](https://github.com/krb5/krb5/commit/205832663330da308d9d031a17326b68a16715fd). Neither is cleared by an absent KDC executable.
 
 Use synthetic keys, records and accounts in isolated tests. Preserve the existing member ledger and paid voice fixture. No real account data, bank setup token, service credential or raw capture belongs in tracked evidence.
+
+## Container packaging contract
+
+The candidate integration must build the backport during ordinary app/database image builds, without a manually created image, host compiler or bootstrap pre-step. Keep build tools outside the runtime images. Install only the four Kerberos libraries already used by those images, retaining normal library paths and sonames. Refuse an unexpected installed source version rather than downgrading a newer publisher update.
+
+Retain the generated project descriptor and every matching original/packaging asset under `/usr/share/coinline-krb5/source`, build information under `/usr/share/coinline-krb5/build-info`, and the source/package/library/input manifest under `/usr/share/doc/coinline-krb5/build-manifest.json`. The source collector must use these exact project-source assets; Debian's repository cannot supply a project-only version. Continue verifying descriptor lengths/hashes and joins to the installed source version.
+
+The separate source export must retain publisher archives, exact patches, build scripts, license and build information, with no generated package/library payload. Actual runtime package versions, library/source bytes and build inputs must match their manifests. Compare those library hashes with the qualified component tuple before approval. This packaging contract is pending actual candidate-image, source-export and supported workflow qualification.

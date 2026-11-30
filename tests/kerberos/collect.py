@@ -13,7 +13,7 @@ for container in ('kerberos-fetch', 'kerberos-check'):
     records[container] = json.loads(state.stdout) if state.returncode == 0 else {'not_created': True}
     log = subprocess.run(['docker', 'logs', container], capture_output=True)
     (output / (container + '.log')).write_bytes(log.stdout + log.stderr)
-files = ['qualification.json', 'resolver.json', 'environment-after.json', 'restore-quilt.log', 'source-package.log', 'build-dependencies.log', 'packages.log',
+files = ['qualification.json', 'delivery/manifest.json', 'resolver.json', 'environment-after.json', 'restore-quilt.log', 'source-package.log', 'build-dependencies.log', 'packages.log',
          'upstream-runenv.log', 'iprop-preflight.log',
          'upstream-checks.log', 'allocation-compile.log', 'security-compile.log',
          'security-baseline.log', 'security-patched.log', 'candidate/prepared.json',

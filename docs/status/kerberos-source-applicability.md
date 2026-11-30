@@ -14,4 +14,4 @@ The [71199 publisher patch](https://github.com/krb5/krb5/commit/18142c9c3a3c2e16
 
 The private reports are `build/kerberos-hardening/source-inputs-r2.json` and `build/kerberos-hardening/applicability-v1.json`. The first extraction omitted a detached signature asset and failed; that attempt remains retained. The corrected extraction includes every descriptor asset.
 
-The [K01 gate](../plan/kerberos-backport.md) remains partial. Input rejection controls, baseline behavior, package/ABI compatibility, real callers and complete source/notice packaging still require execution. Patch applicability alone does not establish a fixed release.
+This report establishes source identity/applicability only. The later [component results](kerberos-component-results.md) record input rejection controls and bounded baseline behavior. Package/caller qualification, the complete upstream suite and final source/notice packaging remain separate gates. Patch applicability alone does not establish a fixed release.

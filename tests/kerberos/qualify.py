@@ -5,13 +5,12 @@ import hashlib
 import json
 import os
 from pathlib import Path
-import shutil
 import socket
 import subprocess
 import sys
 
 sys.path.insert(0, '/build-input')
-from prepare import prepare
+from build import build_packages
 
 ROOT = Path('/work')
 METADATA = json.loads(Path('/build-input/source.json').read_text())
@@ -71,39 +70,8 @@ def main():
     installed = output(['dpkg-query', '-W', '-f=${source:Version}', 'libkrb5-3'])
     if installed != METADATA['version']:
         raise ValueError('Installed comparison library differs from the recorded baseline: ' + installed)
-    source = prepare(METADATA, Path('/build-input/patches'), ROOT / 'candidate', Path('/inputs'))
-    changelog = source / 'debian/changelog'
-    epoch = datetime.fromisoformat(METADATA['packaging_epoch_utc']).astimezone(timezone.utc)
-    date = epoch.strftime('%a, %d %b %Y %H:%M:%S +0000')
-    entry = (f"krb5 ({METADATA['backport_version']}) bookworm; urgency=medium\n\n"
-             '  * Backport the pinned publisher CAMMAC and ASN.1 sequence fixes.\n\n'
-             f' -- CoinLine ADSI build <build@localhost>  {date}\n\n')
-    changelog.write_text(entry + changelog.read_text())
-    for asset in METADATA['assets']:
-        if '.orig.' in asset['name']:
-            shutil.copyfile(ROOT / 'candidate/inputs' / asset['name'], ROOT / 'candidate' / asset['name'])
-    # Build the corresponding source package before any generated objects exist.
-    run(['dpkg-source', '-b', str(source)], 'source-package', ROOT / 'candidate')
-    run(['dpkg-checkbuilddeps', '-B'], 'build-dependencies', source)
-    # -nc preserves the source and build tree; no clean target is invoked.
-    run(['dpkg-buildpackage', '-B', '-us', '-uc', '-nc', '-j2'], 'packages', source)
+    source, patched_lib, packages = build_packages(ROOT, Path('/inputs'))
     build = source / 'build'
-    # Packaging unapplies quilt. Restore it before any subsequent upstream build.
-    run(['dpkg-source', '--before-build', str(source)], 'restore-quilt', ROOT / 'candidate')
-    applied = (source / '.pc/applied-patches').read_text().splitlines()
-    assert all(patch['name'] in applied for patch in METADATA['patches'])
-    packages = {}
-    installed_root = ROOT / 'installed'
-    installed_root.mkdir()
-    for package in ('libkrb5-3', 'libk5crypto3', 'libkrb5support0', 'libgssapi-krb5-2'):
-        paths = list((ROOT / 'candidate').glob(package + '_*.deb'))
-        assert len(paths) == 1, package
-        path = paths[0]
-        assert output(['dpkg-deb', '-f', str(path), 'Version']) == METADATA['backport_version']
-        run(['dpkg-deb', '-x', str(path), str(installed_root)], 'extract-' + package)
-        packages[package] = {'file': path.name, 'sha256': hashlib.sha256(path.read_bytes()).hexdigest(),
-                             'version': METADATA['backport_version']}
-    patched_lib = installed_root / 'usr/lib/x86_64-linux-gnu'
     run(['cc', '-shared', '-fPIC', '-o', str(ROOT / 'allocation.so'), '/checks/allocation.c'], 'allocation-compile')
     run(['cc', '-g', '-Wall', '-Wextra', '-Werror', '-isystem', str(build / 'include'),
          '-isystem', str(source / 'src/include'), '/checks/security.c', '-L' + str(patched_lib),

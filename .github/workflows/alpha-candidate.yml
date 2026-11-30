@@ -29,7 +29,7 @@ jobs:
           python tests/check_design.py
           python deploy/check_release_tree.py
           PYTHONPATH=service python -m unittest discover -s tests
-          docker run -d --name alpha-candidate-registry -p 127.0.0.1:25000:5000 registry:2
+          docker run -d --name coinline-adsi-alpha-candidate-registry -p 127.0.0.1:25000:5000 registry:2
           mkdir -p build/candidate
           docker build -f deploy/asterisk/diagnostic.Dockerfile -t coinline-ari-diagnostics .
       - name: Build committed source and record immutable digests
@@ -54,6 +54,12 @@ jobs:
           python deploy/distribution.py --candidate build/candidate/candidate.json --output build/candidate/distribution --syft "$PWD/build/tools/syft" --trivy "$PWD/build/tools/trivy" --sources
           image=$(python -c 'import json; c=json.load(open("build/candidate/candidate.json"))["components"]["app"]; print(c["repository"]+"@"+c["digest"])')
           python deploy/python_sources.py --image "$image" --output build/candidate/distribution/python-source
+      - name: Restore retained images in an independent empty environment
+        run: |
+          python deploy/oci_bundle.py export --candidate build/candidate/candidate.json --registry-container coinline-adsi-alpha-candidate-registry --output build/oci/layouts --archive build/oci/candidate.tar
+          checksum=$(sha256sum build/oci/candidate.tar | cut -d' ' -f1)
+          docker build -f deploy/oci-rehearsal/Dockerfile -t coinline-adsi-oci-driver:qualification .
+          python tests/oci_rehearsal.py --archive build/oci/candidate.tar --sha256 "$checksum" --source-registry-container coinline-adsi-alpha-candidate-registry --driver-image coinline-adsi-oci-driver:qualification --output build/oci/rehearsal
       - name: Record candidate evidence only
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -71,4 +77,7 @@ jobs:
             build/candidate/external-bank/report.json
             build/candidate/distribution/**
             build/candidate/verification.json
+            build/oci/rehearsal/report.json
+            build/oci/rehearsal/install-report.json
+            build/oci/rehearsal/restored/restore-report.json
           if-no-files-found: warn

@@ -101,3 +101,9 @@ Older source archive integrity review subsequently completed for all five images
 Debian copyright files can refer to full texts under `/usr/share/common-licenses`. Those files were present in the images but omitted from the standalone notice archive. The collector now includes the common-license directory alongside package, project, CPython and Python-vendor notices.
 
 The actual corrected command was run against all five local `0915cdd` images. Every archive contains regular full-text files for GPL-2, GPL-3, LGPL-2.1 and Apache-2.0. The app also retains CPython's license and pip's vendor notices. App, gateway, PostgreSQL, reference and terminal archives contain 389, 228, 358, 228 and 216 entries respectively. This verifies the collected materials, not the interpretation of every package's license obligations or final distribution approval. The final candidate's notice hashes and source coverage still require review.
+
+## Bundled native source notices
+
+The retained earlier terminal and Asterisk source archives were inspected without extracting their contents. Each includes 17 PJPROJECT-related license/copyright/author files, including bundled resampler, Speex, GSM, WebRTC, SRTP and other third-party notices. The terminal archive SHA-256 is `df175e27621cc59a44f9c22cd99be86fca02081823ae8d41c64fa7772f0d2770`; the Asterisk archive SHA-256 is `e6247d78ca08ab0d7b4bad100744e9e5b6330007413fbc18b9d3ccf7da0f4938`.
+
+This confirms retained notice files in those source archives. It does not identify every statically linked component, approve combined license terms or qualify a later archive. The final source/notice package must preserve the applicable bundled notices alongside the exact image and build materials. The repository's MIT license does not replace them.

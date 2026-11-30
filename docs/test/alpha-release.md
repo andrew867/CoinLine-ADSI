@@ -89,7 +89,7 @@ python tests/load_lab.py
 python tests/live_capacity.py
 ```
 
-Run browser tests from `web` with `npm ci`, `npm run build`, `npm audit --audit-level=high`, `npx playwright install chromium` and `npx playwright test`. See [running](../plan/running.md) for environment/profile prerequisites and [existing verification](verification.md) for details. The future release runner must implement missing cases and machine-readable reporting; do not interpret this command list as a substitute for AT01-AT29.
+Run browser tests from `web` with `npm ci`, `npm run build`, `npm audit --audit-level=high`, `npx playwright install chromium` and `npx playwright test`. See [running](../plan/running.md) for environment/profile prerequisites and [existing verification](verification.md) for details. `tests/verify_candidate.py` runs the selected standard candidate workflows and writes their actual results; it explicitly does not approve a release or complete every AT gate. Do not interpret this command list or that candidate report as a substitute for AT01-AT29.
 
 ## Evidence record template
 

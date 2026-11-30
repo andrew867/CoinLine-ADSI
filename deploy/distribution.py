@@ -48,6 +48,19 @@ tar -czf - .
 '''
 
 
+NOTICE_COMMAND = r'''
+set -eu
+{
+    printf '%s\0' /usr/share/doc
+    for root in /usr/local/lib/python*; do
+        if [ -d "$root" ]; then
+            find "$root" -type f \( -iname 'LICENSE*' -o -iname 'COPYING*' -o -iname 'NOTICE*' -o -name 'AUTHORS' \) -print0
+        fi
+    done
+} | tar --null -T - -czf -
+'''
+
+
 def blob(repository, digest):
     host, name = repository.split("/", 1)
     if not host.startswith("127.0.0.1:"):
@@ -125,7 +138,7 @@ def main():
             licenses = args.output / f"{name}.notices.tar.gz"
             with licenses.open("xb") as target:
                 subprocess.run(["docker", "run", "--rm", "--network", "none", "--entrypoint", "sh", ref, "-c",
-                                'set -- /usr/share/doc; for p in /usr/local/lib/python*/site-packages/*.dist-info/licenses /usr/local/lib/python*/site-packages/*.dist-info/LICENSE*; do if [ -e "$p" ]; then set -- "$@" "$p"; fi; done; exec tar -czf - "$@"'],
+                                NOTICE_COMMAND],
                                stdout=target, stderr=subprocess.PIPE, check=True, timeout=120)
             asset(licenses)
             provenance = attestations(component) if component["repository"].startswith("127.0.0.1:") else []

@@ -20,12 +20,15 @@ jobs:
           docker compose --profile verify build db gateway app terminal-emu
           docker compose --profile verify up -d --no-build --wait gateway app
       - name: Repeat subscribe-all observer and actual call recreations
+        id: reproduce
         run: |
           python tests/live_ari_restart.py --project coinline-adsi-ari-race --cycles 20 --observe-dtmf
           mkdir -p build
           printf '%s\n' '{"reproduction_observed":false,"completed_cycles":20,"deadlines_changed":false}' > build/ari-race-report.json
       - name: Preserve categorical failure evidence
         if: failure()
+        env:
+          REPRODUCER_OUTCOME: ${{ steps.reproduce.outcome }}
         run: |
           PYTHONPATH=tests python - <<'PY'
           import json,os
@@ -33,7 +36,9 @@ jobs:
           from candidate_diagnostics import collect
           result=collect(['docker','compose','--profile','verify'],dict(os.environ),'8080')
           Path('build').mkdir(exist_ok=True)
-          Path('build/ari-race-report.json').write_text(json.dumps({'reproduction_observed':True,'diagnostics':result}))
+          timeouts=result.get('app_log_categories',{}).get('ari_unavailable',[])
+          observed=any(item==['TimeoutError','connect'] for item in timeouts)
+          Path('build/ari-race-report.json').write_text(json.dumps({'reproducer_outcome':os.environ['REPRODUCER_OUTCOME'],'ari_connect_timeout_observed':observed,'cause_established':False,'diagnostics':result}))
           PY
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()

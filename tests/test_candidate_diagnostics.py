@@ -24,7 +24,7 @@ class CandidateDiagnosticTests(unittest.TestCase):
             elif "core show channels count" in command:
                 result = "0 active channels\n"
             else:
-                result = json.dumps({"database_ready": True, "ari_applications": 200})
+                result = json.dumps({"database_ready": True, "ari_channels": 200})
             return SimpleNamespace(stdout=result)
 
         with patch("candidate_diagnostics.subprocess.run", side_effect=run), patch("candidate_diagnostics.httpx.Client") as client, contextlib.redirect_stdout(io.StringIO()) as output:

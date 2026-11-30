@@ -26,7 +26,10 @@ async def main():
     try:
         async with httpx.AsyncClient(auth=('coinline',os.environ['ADSI_ARI_PASSWORD']),timeout=2,trust_env=False) as client:
             base = os.environ['ADSI_ARI_URL'].rstrip('/') + '/ari/'
-            for path in ('applications/coinline','channels'):
+            # res_ari_applications is intentionally absent from the minimal
+            # gateway. CLI registration is observed separately; a 404 from
+            # that unbuilt REST resource would not diagnose a lost app.
+            for path in ('channels',):
                 result['ari_' + path.split('/')[0]] = (await client.get(base + path)).status_code
     except (OSError,httpx.HTTPError) as error:
         result['ari_error'] = type(error).__name__

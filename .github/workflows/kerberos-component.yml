@@ -1,0 +1,43 @@
+name: Kerberos source and ABI experiment
+on:
+  workflow_dispatch:
+  push:
+    branches: [release/krb5-hardening]
+    paths:
+      - 'deploy/krb5/**'
+      - 'tests/kerberos/**'
+      - 'tests/test_kerberos_source.py'
+      - '.github/workflows/kerberos-component.yml'
+permissions:
+  contents: read
+jobs:
+  component:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Check source input rejection controls
+        run: python -m unittest discover -s tests -p test_kerberos_source.py -v
+      - name: Build isolated dependency tools
+        run: docker build -f deploy/krb5/Dockerfile --target tools -t kerberos-tools:experiment .
+      - name: Retrieve exact publisher inputs
+        run: |
+          docker run --name kerberos-fetch --read-only --cap-drop ALL --security-opt no-new-privileges \
+            --mount type=volume,src=kerberos-inputs,dst=/inputs \
+            --entrypoint python3 kerberos-tools:experiment /checks/fetch_inputs.py
+      - name: Build packages and test actual libraries offline
+        run: |
+          docker run --name kerberos-check --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
+            --tmpfs /tmp:rw,nosuid,nodev,size=256m --cpus=2 \
+            --mount type=volume,src=kerberos-inputs,dst=/inputs,readonly \
+            --mount type=volume,src=kerberos-check,dst=/work \
+            --entrypoint python3 kerberos-tools:experiment /checks/qualify.py
+      - name: Collect reports and failure attribution
+        if: always()
+        run: python tests/kerberos/collect.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: kerberos-component-evidence
+          path: build/kerberos-evidence
+          retention-days: 14

@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import socket
 import struct
@@ -19,6 +20,14 @@ REPORT = {'complete': False}
 
 def digest(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def expected_digest(expected, path):
+    value = expected['spdx_file_sha256'].get(path.lstrip('/'))
+    if not isinstance(value, str) or not re.fullmatch('[0-9a-f]{64}', value) or set(value) == {'0'}:
+        REPORT['input_failure'] = {'category': 'missing_or_invalid_sha256', 'path': path}
+        raise ValueError('Required native file has no usable SHA-256 digest: ' + path)
+    return value
 
 
 def run(expected, observer):
@@ -37,7 +46,7 @@ def run(expected, observer):
                 paths.add(Path(word).resolve())
     actual = {str(path): digest(path) for path in sorted(paths)}
     for path, value in actual.items():
-        assert expected['spdx_file_sha256'][path.lstrip('/')] == value, path
+        assert expected_digest(expected, path) == value, path
 
     result = {'complete': False, 'candidate_sha256': expected['candidate_sha256'],
               'collector_image': expected['image'], 'execution_image': expected.get('execution_image'),
@@ -77,7 +86,7 @@ def run(expected, observer):
                 if path == Path(observer).resolve():
                     continue
                 objects[str(path)] = digest(path)
-                assert expected['spdx_file_sha256'][str(path).lstrip('/')] == objects[str(path)], str(path)
+                assert expected_digest(expected, str(path)) == objects[str(path)], str(path)
         assert any(Path(path).name.startswith('libX11.so.') for path in objects)
         result['speech'].append({'pcm_bytes': len(plain), 'pcm_sha256': hashlib.sha256(plain).hexdigest(),
                                  'instrumented_pcm_matches_unobserved': True,

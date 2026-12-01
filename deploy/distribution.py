@@ -8,9 +8,22 @@ import argparse
 import hashlib
 import http.client
 import json
+import os
 from pathlib import Path
 import subprocess
 import tarfile
+
+
+def syft_environment():
+    return {**os.environ, 'SYFT_CHECK_FOR_APP_UPDATE': 'false',
+            'SYFT_FILE_METADATA_SELECTION': 'all', 'SYFT_FILE_METADATA_DIGESTS': 'sha1,sha256'}
+
+
+def collect_spdx(program, reference, output):
+    # Package file claims alone need not contain measured native file digests.
+    subprocess.run([str(program), 'scan', 'docker:' + reference, '-o', 'spdx-json=' + str(output)],
+                   env=syft_environment(), capture_output=True, check=True, timeout=600)
+    return json.loads(output.read_text(encoding='utf-8'))
 
 if __package__:
     from .alpha_manifest import sha256
@@ -131,9 +144,11 @@ def main():
         if revision != candidate["source_commit"] or subprocess.check_output(["git", "status", "--porcelain"], cwd=ROOT, text=True).strip():
             raise ValueError("Build-source export requires the clean exact candidate source.")
     report = {"source_commit": candidate["source_commit"], "candidate_sha256": sha256(args.candidate),
-              "candidate_only": True, "distribution_approved": False, "components": {}, "tools": {}}
+              "candidate_only": True, "distribution_approved": False, "components": {}, "tools": {},
+              "syft_file_metadata": {"selection": "all", "digests": ["sha1", "sha256"]}}
     for name, program in (("syft", args.syft), ("trivy", args.trivy)):
-        result = subprocess.run([program, "version" if name == "syft" else "--version"], capture_output=True, text=True, check=True)
+        result = subprocess.run([program, "version" if name == "syft" else "--version"], capture_output=True,
+                                text=True, check=True, env=syft_environment() if name == 'syft' else None)
         report["tools"][name] = result.stdout.strip()
     try:
         for name, component in candidate["components"].items():
@@ -147,8 +162,7 @@ def main():
                 json.dump(runtime_presence(ref, candidate['source_commit']), target, indent=2)
             asset(presence)
             spdx = args.output / f"{name}.spdx.json"
-            subprocess.run([args.syft, "scan", "docker:" + ref, "-o", "spdx-json=" + str(spdx)], capture_output=True, check=True, timeout=600)
-            data = json.loads(spdx.read_text(encoding="utf-8"))
+            data = collect_spdx(args.syft, ref, spdx)
             if data.get("spdxVersion") != "SPDX-2.3" or not data.get("packages"):
                 raise ValueError("Incomplete image software bill of materials.")
             record["sbom_packages"] = len(data["packages"])

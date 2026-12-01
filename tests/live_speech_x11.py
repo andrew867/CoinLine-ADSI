@@ -39,6 +39,36 @@ raise SystemExit(result.returncode)
 '''
 
 
+def compile_observer(tools_id, output, report):
+    build_name = 'coinline-speech-build-' + secrets.token_hex(6)
+    command = ['docker', 'run', '--name', build_name, '--pull', 'never', '--network', 'none',
+               '--read-only', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges',
+               '--memory', '256m', '--cpus', '1', '--tmpfs', '/tmp:rw,nosuid,nodev,size=32m',
+               '--mount', f'type=bind,source={ROOT / "tests/speech_x11"},target=/input,readonly',
+               '--entrypoint', 'sh', tools_id, '-c',
+               'cc -shared -fPIC -Wall -Wextra -Werror -O2 /input/observe.c -ldl -o /tmp/observe.so'
+               ' && cc --version >&2 && cat /tmp/observe.so']
+    try:
+        completed = subprocess.run(command, capture_output=True, timeout=30)
+        (output / 'compiler.log').write_bytes(completed.stderr)
+        report['compiler_returncode'] = completed.returncode
+        report['compiler_log_sha256'] = hashlib.sha256(completed.stderr).hexdigest()
+        if completed.returncode:
+            # The compiler sees only repository test source and neutral container paths.
+            report['compiler_diagnostic'] = completed.stderr.decode('utf-8', errors='replace')[:4096]
+            raise RuntimeError('Observer compilation failed; compiler diagnostic retained.')
+        assert completed.stdout.startswith(b'\x7fELF') and len(completed.stdout) <= 1_000_000
+        observer = output / 'observe.so'
+        observer.write_bytes(completed.stdout)
+        return observer
+    finally:
+        state = subprocess.run(['docker', 'inspect', '--format', '{{.State.Running}}', build_name],
+                               text=True, capture_output=True, timeout=5)
+        if state.returncode == 0 and state.stdout.strip() == 'true':
+            subprocess.run(['docker', 'stop', '--time', '3', build_name],
+                           check=True, capture_output=True, timeout=7)
+
+
 def profile(container):
     environment = dict(item.split('=', 1) for item in container['Config']['Env'])
     selected = {name: name in environment for name in SELECTED_ENVIRONMENT}
@@ -105,56 +135,48 @@ def main():
     report = {'complete': False, 'distribution_approved': False, 'candidate_sha256': identity,
               'source_commit': document['source_commit'],
               'validator_source_commit': subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip(),
+              'driver_source_sha256': sha256(Path(__file__)),
+              'validator_worktree_clean': not bool(subprocess.check_output(['git', 'status', '--porcelain'], cwd=ROOT, text=True).strip()),
               'image': image, 'image_store_id': container['Image'], 'profile': profile(container),
               'observer_source_sha256': sha256(ROOT / 'tests/speech_x11/observe.c'),
               'probe_source_sha256': sha256(ROOT / 'tests/speech_x11/probe.py')}
     try:
+        report['active_stage'] = 'compile_observer'
         tools_id = subprocess.check_output(['docker', 'image', 'inspect', '--format', '{{.Id}}', args.tools_image], text=True).strip()
         report['compiler_image_store_id'] = tools_id
         build_output = args.output.resolve() / 'compiler'
         build_output.mkdir()
-        build_name = 'coinline-speech-build-' + secrets.token_hex(6)
-        command = ['docker', 'run', '--name', build_name, '--pull', 'never', '--network', 'none',
-                   '--read-only', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges',
-                   '--memory', '256m', '--cpus', '1', '--tmpfs', '/tmp:rw,nosuid,nodev,size=32m',
-                   '--mount', f'type=bind,source={ROOT / "tests/speech_x11"},target=/input,readonly',
-                   '--mount', f'type=bind,source={build_output},target=/output', '--entrypoint', 'sh', tools_id,
-                   '-c', 'cc -shared -fPIC -Wall -Wextra -Werror -O2 /input/observe.c -ldl -o /output/observe.so && cc --version']
-        try:
-            with (args.output / 'compiler.log').open('wb') as output:
-                subprocess.run(command, check=True, timeout=30, stdout=output, stderr=subprocess.STDOUT)
-        finally:
-            state = subprocess.run(['docker', 'inspect', '--format', '{{.State.Running}}', build_name],
-                                   text=True, capture_output=True, timeout=5)
-            if state.returncode == 0 and state.stdout.strip() == 'true':
-                subprocess.run(['docker', 'stop', '--time', '3', build_name],
-                               check=True, capture_output=True, timeout=7)
-        observer = build_output / 'observe.so'
+        observer = compile_observer(tools_id, build_output, report)
         report['observer_sha256'] = sha256(observer)
         expected['execution_image'] = container['Config']['Image']
         payload = {'probe.py': (ROOT / 'tests/speech_x11/probe.py').read_bytes(),
                    'observe.so': observer.read_bytes(), 'expected.json': json.dumps(expected).encode()}
         data = json.dumps({name: base64.b64encode(value).decode('ascii') for name, value in payload.items()}).encode()
         target = '/tmp/coinline-speech-' + secrets.token_hex(6)
+        report['active_stage'] = 'execute_speech_probe'
         completed = subprocess.run(['docker', 'exec', '-i', '-e', 'PYTHONPATH=/opt/coinline', container_id,
                                     'python', '-c', STAGE, target], input=data, capture_output=True, timeout=40)
         (args.output / 'probe.stdout').write_bytes(completed.stdout)
         (args.output / 'probe.stderr').write_bytes(completed.stderr)
+        report['probe_returncode'] = completed.returncode
+        if b'\n' in completed.stdout:
+            first, rest = completed.stdout.decode('utf-8').split('\n', 1)
+            report['actual_process'] = json.loads(first)['process']
+            report['observation'] = json.loads(rest)
         assert completed.returncode == 0, 'Actual speech observation failed; retained probe outputs identify the boundary.'
-        first, rest = completed.stdout.decode('utf-8').split('\n', 1)
-        process = json.loads(first)['process']
+        process = report['actual_process']
         assert process['Uid'].split() == ['10002'] * 4
-        report['actual_process'] = process
-        result = json.loads(rest)
+        result = report['observation']
         assert result['complete'] and result['fixture_image_is_final_candidate']
         assert result['observer_sha256'] == report['observer_sha256']
         assert result['audio_source_sha256'] == expected['audio_source_sha256']
-        report['observation'] = result
+        report['active_stage'] = 'post_identity'
         after = inspect()
         assert after['Config']['Image'] == image and after['Image'] == container['Image']
         assert after['State']['Running'] and after['State']['StartedAt'] == container['State']['StartedAt']
         assert after['State']['Health']['Status'] == 'healthy' and profile(after) == report['profile']
         report['same_healthy_container_after_probe'] = True
+        report['active_stage'] = None
         report['complete'] = True
     except Exception as error:
         report['error_type'] = type(error).__name__

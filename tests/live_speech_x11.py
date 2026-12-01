@@ -19,7 +19,7 @@ from deploy.init_lab import settings
 
 SELECTED_ENVIRONMENT = ('DISPLAY', 'XAUTHORITY', 'PULSE_SERVER', 'PULSE_CLIENTCONFIG',
                         'PULSE_COOKIE', 'PULSE_RUNTIME_PATH', 'PULSE_STATE_PATH', 'PULSE_CONFIG_PATH',
-                        'XDG_RUNTIME_DIR', 'LD_PRELOAD', 'LD_LIBRARY_PATH')
+                        'XDG_RUNTIME_DIR', 'LD_PRELOAD', 'LD_LIBRARY_PATH', 'LD_AUDIT')
 STAGE = r'''
 import base64, json, pathlib, subprocess, sys
 directory = pathlib.Path(sys.argv[1])
@@ -49,7 +49,8 @@ def profile(container):
     mounts = [{'destination': row['Destination'], 'type': row['Type'], 'rw': row['RW']}
               for row in container['Mounts']]
     assert mounts == [{'destination': '/var/lib/coinline/providers', 'type': 'volume', 'rw': True}], mounts
-    return {'selected_environment_presence': selected, 'mounts': mounts,
+    return {'selected_environment_presence': selected, 'environment_names': sorted(environment), 'mounts': mounts,
+            'executable_search_path_sha256': hashlib.sha256(environment.get('PATH', '').encode()).hexdigest(),
             'configured_user': container['Config']['User'], 'privileged': host['Privileged'],
             'cap_add': host.get('CapAdd'), 'cap_drop': host.get('CapDrop'),
             'devices': host.get('Devices'), 'security_options': host.get('SecurityOpt'),
@@ -160,6 +161,7 @@ def main():
         raise
     finally:
         report['limitations'] = ['Observed standard caller/profile only; no general libX11 absence or CVE repair.',
+                                 'The exact function/child runs inside the service container; a customer request through live PID 1 is not observed.',
                                  'Explicit disposition and distribution approval remain required.',
                                  'No native, physical or audibility qualification.']
         with (args.output / 'public-report.json').open('x', encoding='utf-8') as output:

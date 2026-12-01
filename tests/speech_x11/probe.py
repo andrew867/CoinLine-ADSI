@@ -5,10 +5,12 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import shutil
 import socket
 import struct
 import subprocess
 import sys
+import tempfile
 import threading
 
 from coinline_adsi import audio
@@ -25,6 +27,8 @@ def run(expected, observer):
     assert not os.environ.get('DISPLAY') and not os.environ.get('XAUTHORITY')
     assert digest(audio.__file__) == expected['audio_source_sha256']
     executable = Path('/usr/bin/espeak-ng')
+    resolved = shutil.which('espeak-ng')
+    assert resolved and Path(resolved).resolve() == executable.resolve()
     paths = {executable.resolve()}
     dependencies = subprocess.check_output(['ldd', str(executable)], text=True)
     for line in dependencies.splitlines():
@@ -39,13 +43,15 @@ def run(expected, observer):
               'collector_image': expected['image'], 'execution_image': expected.get('execution_image'),
               'fixture_image_is_final_candidate': expected.get('execution_image') == expected['image'],
               'observer_sha256': digest(observer), 'actual_dependency_file_sha256': actual,
+              'resolved_speech_executable': str(Path(resolved).resolve()),
               'audio_source_sha256': digest(audio.__file__), 'speech': []}
     REPORT = result
+    log_root = Path(tempfile.mkdtemp(prefix='coinline-speech-log-'))
     texts = ('Weather information is available.', 'Balance twelve dollars and fifty cents.',
              '--path=/tmp/example <speak>Literal input</speak>')
     for index, text in enumerate(texts):
         plain = asyncio.run(audio.speech(text))
-        log = Path('/tmp/speech-' + str(index) + '.log')
+        log = log_root / ('speech-' + str(index) + '.log')
         os.environ['LD_PRELOAD'] = observer
         os.environ['SPEECH_OBSERVER_LOG'] = str(log)
         try:
@@ -78,7 +84,7 @@ def run(expected, observer):
                                  'loaded_object_file_sha256': objects,
                                  'unix_paths': unix_paths, 'events': events})
 
-    log = Path('/tmp/x-positive.log')
+    log = log_root / 'x-positive.log'
     listener = socket.socket()
     listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     listener.bind(('127.0.0.1', 6093))
@@ -117,7 +123,7 @@ assert function(b'127.0.0.1:93') is None
     result['positive_x_connection'] = {'events': events, 'setup_bytes_received': len(received[0]),
                                        'real_xlib_and_tcp_connection': True}
 
-    display_log = Path('/tmp/speech-display.log')
+    display_log = log_root / 'speech-display.log'
     display_listener = socket.socket()
     display_listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     display_listener.bind(('127.0.0.1', 6094))

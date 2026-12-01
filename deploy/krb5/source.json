@@ -1,0 +1,47 @@
+{
+  "source": "krb5",
+  "version": "1.20.1-2+deb12u5",
+  "backport_version": "1.20.1-2+deb12u5+coinline1",
+  "packaging_epoch_utc": "2026-11-30T21:13:57Z",
+  "descriptor": "krb5_1.20.1-2+deb12u5.dsc",
+  "assets": [
+    {
+      "name": "krb5_1.20.1-2+deb12u5.dsc",
+      "url": "https://security.debian.org/debian-security/pool/updates/main/k/krb5/krb5_1.20.1-2+deb12u5.dsc",
+      "bytes": 3982,
+      "sha256": "643c1e56f5d2022f7685f5d5490a4fc348adc68a4bb42adbc1780e4a5b1bb05e"
+    },
+    {
+      "name": "krb5_1.20.1.orig.tar.gz",
+      "url": "https://deb.debian.org/debian/pool/main/k/krb5/krb5_1.20.1.orig.tar.gz",
+      "bytes": 8661660,
+      "sha256": "704aed49b19eb5a7178b34b2873620ec299db08752d6a8574f95d41879ab8851"
+    },
+    {
+      "name": "krb5_1.20.1.orig.tar.gz.asc",
+      "url": "https://deb.debian.org/debian/pool/main/k/krb5/krb5_1.20.1.orig.tar.gz.asc",
+      "bytes": 833,
+      "sha256": "2afeec5dbc586cc40b7975645e02b4c41c4d719dd02213e828c72d8239d55666"
+    },
+    {
+      "name": "krb5_1.20.1-2+deb12u5.debian.tar.xz",
+      "url": "https://security.debian.org/debian-security/pool/updates/main/k/krb5/krb5_1.20.1-2+deb12u5.debian.tar.xz",
+      "bytes": 112068,
+      "sha256": "195842a66252dfee21b3402b5048f8dea11ea92056742aedf71b356e26f4513f"
+    }
+  ],
+  "patches": [
+    {
+      "name": "CVE-2026-71199.patch",
+      "commit": "18142c9c3a3c2e16d8469aff342b02a28f0b468c",
+      "url": "https://github.com/krb5/krb5/commit/18142c9c3a3c2e16d8469aff342b02a28f0b468c.diff",
+      "sha256": "16c45454b586c82f48578b86aca3927a7d6fbec88ba9f2c878e552c50b637367"
+    },
+    {
+      "name": "CVE-2026-119079.patch",
+      "commit": "782e5ac4fb1496a79de0b87e1fc485f897e97d6d",
+      "url": "https://github.com/krb5/krb5/commit/782e5ac4fb1496a79de0b87e1fc485f897e97d6d.diff",
+      "sha256": "41ff0cf5f47edd0144c5135125b2c24a71ca0204b78afb5a6844822fc084ad81"
+    }
+  ]
+}

@@ -17,11 +17,13 @@ if __package__:
     from .build_candidate import raw_manifest
     from .init_lab import ROOT
     from .runtime_presence import collect as runtime_presence
+    from .kerberos_materials import collect as kerberos_materials
 else:
     from alpha_manifest import sha256
     from build_candidate import raw_manifest
     from init_lab import ROOT
     from runtime_presence import collect as runtime_presence
+    from kerberos_materials import collect as kerberos_materials
 
 
 DEBIAN_SOURCES = r'''
@@ -39,7 +41,17 @@ apt-get update >&2
 while IFS="$(printf '\t')" read -r package version; do
     mkdir -p "$package"
     cd "$package"
-    if apt-get source --download-only "$package=$version" >&2; then
+    retained=/usr/share/coinline-krb5/source
+    if [ "$package" = krb5 ] && [ -d "$retained" ]; then
+        descriptor="$retained/krb5_${version}.dsc"
+        if [ -f "$descriptor" ] && grep -Fx "Version: $version" "$descriptor" >/dev/null \
+            && grep -Fx 'Source: krb5' "$descriptor" >/dev/null; then
+            cp "$retained/"* .
+            printf '%s\t%s\tOK\n' "$package" "$version" >> ../source-status.tsv
+        else
+            printf '%s\t%s\tMISSING\n' "$package" "$version" >> ../source-status.tsv
+        fi
+    elif apt-get source --download-only "$package=$version" >&2; then
         printf '%s\t%s\tOK\n' "$package" "$version" >> ../source-status.tsv
     else
         printf '%s\t%s\tMISSING\n' "$package" "$version" >> ../source-status.tsv
@@ -182,6 +194,9 @@ def main():
                 asset(source)
                 if record["missing_debian_sources"]:
                     record["blockers"].append("Exact Debian source versions are unavailable from the configured repository.")
+                if name in ('app', 'postgres'):
+                    for material in kerberos_materials(ref, ROOT, args.output, name):
+                        asset(material)
             record["blockers"].append("Exact corresponding-source and license coverage requires recorded review.")
         if args.sources:
             for name, dockerfile in (("asterisk", "deploy/asterisk/Dockerfile"), ("terminal", "terminal-emu/Dockerfile"),

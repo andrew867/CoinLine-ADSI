@@ -1,0 +1,23 @@
+{
+  "source_version": "1.20.1-2+deb12u5",
+  "backport_version": "1.20.1-2+deb12u5+coinline1",
+  "platform": "linux/amd64",
+  "source_commit": "807b0bedb02b89f05ba337d4cf90f81462d0fe3e",
+  "run": "https://github.com/andrew867/CoinLine-ADSI/actions/runs/46527906328",
+  "report_sha256": "060bbbc536646feb5104f3029d12f6a542873a852eb343f1c410595a3424d5b5",
+  "scope": "Measured library identities after actual bounded CAMMAC/ASN.1, four-library interface and configured upstream checks. Optional and DNS-dependent upstream skips remain recorded. These are artifact identities, not substitutes for executing behavioral assertions.",
+  "runtime_workflows_qualified": false,
+  "distribution_approved": false,
+  "library_sha256": {
+    "libkrb5.so.3": "d331c46b0004e0b1a2358076d25e7bebf95e83aaf803b4681dd67cc881ccae76",
+    "libk5crypto.so.3": "6c7fa0480ed36f756eb63f83baef482bb2a01a5157f32d92be84832a63b926e6",
+    "libkrb5support.so.0": "2feeee09768665c44514696ef3b919426fc6f4726f8868e3d9a8885b7137215d",
+    "libgssapi_krb5.so.2": "850b2e9351a5aaffb92292c5b3e3d85ca21735d486714843d8b2870e9631e8bc"
+  },
+  "observed_package_sha256": {
+    "libkrb5-3": "60f25aac05bab68e3903807605691c37ce170f026598485f376edf8598a75e4f",
+    "libk5crypto3": "f8b8aabae778a9b72f5530329d445225a6774ba6efeb3fb7df1942e609fb1ca5",
+    "libkrb5support0": "7d73ae0ba168e87daff58b1d9558574a5033aee3e7928fab99309b06c2bfcf59",
+    "libgssapi-krb5-2": "2f746f104cb17620544fcff6b43003c92d8d2861ae594843bee69b0c563228d0"
+  }
+}

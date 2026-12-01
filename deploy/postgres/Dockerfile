@@ -1,3 +1,11 @@
+FROM debian:bookworm-slim@sha256:abd67ffcfa541b485a3dff59865ab629aa048a6c613e639d36e7456b0b229241 AS kerberos-build
+COPY deploy/krb5/dependencies.sh /build-input/
+RUN sh /build-input/dependencies.sh
+COPY deploy/krb5/ /build-input/
+COPY LICENSE /build-input/PROJECT-LICENSE
+WORKDIR /work
+RUN python3 /build-input/build.py
+
 FROM golang:1.27.3-bookworm@sha256:dc0963f32053e4bc451d24d87e3892d42d01021b61f093e98eb95c0352bb84b0 AS gosu-source
 ARG GOSU_COMMIT=6456aaa0f3c854d199d0f037f068eb97515b7513
 ARG GOSU_SHA256=33d7537d588ea49458b9509bcf4554bdf5ceacc66da71e5caa1058ea3b689c3b
@@ -25,6 +33,10 @@ FROM postgres:17-bookworm@sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec
 RUN apt-get update && apt-get upgrade -y \
     && if [ -f /etc/ssl/private/ssl-cert-snakeoil.key ]; then rm /etc/ssl/private/ssl-cert-snakeoil.key; fi \
     && if [ -f /etc/ssl/certs/ssl-cert-snakeoil.pem ]; then rm /etc/ssl/certs/ssl-cert-snakeoil.pem; fi
+RUN --mount=type=bind,from=kerberos-build,source=/work/delivery,target=/krb5,readonly sh /krb5/install.sh
+COPY --from=kerberos-build /work/delivery/source/ /usr/share/coinline-krb5/source/
+COPY --from=kerberos-build /work/delivery/build-info/ /usr/share/coinline-krb5/build-info/
+COPY --from=kerberos-build /work/delivery/manifest.json /usr/share/doc/coinline-krb5/build-manifest.json
 COPY --from=gosu-source /out/gosu /usr/local/bin/gosu
 COPY --from=gosu-source /out/notices/ /usr/share/doc/coinline-gosu/
 COPY --from=gosu-source /out/build-info.txt /usr/share/doc/coinline-gosu/build-info.txt

@@ -1,0 +1,18 @@
+# Kerberos remediation acceptance
+
+Every result must identify the source, package and image actually tested. Keep failures and partial runs. The [plan](../plan/kerberos-backport.md) defines the four exit gates; these cases do not grant distribution approval.
+
+| Case | Procedure and required result |
+| --- | --- |
+| KBT01 | Join the installed source version to retained Debian descriptor assets and their checksums. Reject missing, changed or mismatched input. Check both exact publisher patches against the unpacked Debian tree without fuzz; report a genuine conflict or already-applied fix. |
+| KBT02 | Compare actual old/new library sonames and sorted versioned exported symbols. Resolve every removed/changed interface. Exercise the installed libpq and PostgreSQL loaders; no missing library or accidental use of the baseline library. |
+| KBT03 | Against actual built code, test a synthetic unkeyed CAMMAC verifier and valid keyed/invalid-checksum controls. Establish the real baseline behavior first. The candidate must reject the affected unkeyed case while preserving legitimate verification. Do not substitute a direct test of the newly added condition for the real validator. |
+| KBT04 | Decode a bounded ASN.1 sequence through the actual built decoder. Verify all decoded elements and cleanup, and use deterministic allocation instrumentation or a justified bounded complexity check to detect repeated array growth. Keep the input and assertion unchanged across baseline/candidate. Do not relax a wall-time limit to obtain a pass. |
+| KBT05 | Run actual standard startup, application-role connection, database stop/restore and gateway recovery, followed by real SIP calls. Preserve the selected authentication policy, application-role restrictions and readiness behavior. |
+| KBT06 | Use a new released-source synthetic external-bank stack. Verify trusted TLS success, wrong-CA/hostname rejection, scoped client authentication, actual member login/balance/history/Cancel/Confirm and retained state. Do not reuse or reset the nominated ledger. |
+| KBT07 | Run supported restart, encrypted backup/restore and failed-candidate rollback with actual post-recovery application/SIP behavior. Preserve valid MAC requirements and original negative controls. Distinguish each tested recovery scope. |
+| KBT08 | Collect exact sources/notices, package/runtime inventories, SBOM and scans for changed images. Verify publisher patch/source coverage and retain original scanner rows with narrow reviewed fix evidence. Qualify the final immutable candidate before promotion. |
+
+KBT01 passed descriptor/input rejection controls and strict applicability checks. KBT03 and KBT04 passed their bounded actual-library cases. The corrected common-builder component run passed the configured upstream suite with its original assertions, bound and explicit optional skips. The [component result](../status/kerberos-component-results.md) and [fixture history](../status/kerberos-upstream-network.md) retain exact identities and earlier failures.
+
+KBT02 and KBT05 through KBT07 passed on the [recorded final candidate](../status/kerberos-image-results.md): actual app/PostgreSQL library mappings, supported authentication/SIP/readiness/recovery workflows and seven external-bank stages, including specific wrong-hostname rejection. This does not claim every Kerberos authentication mode. KBT08 collection, actual-image joins, six material rejection controls and independent restore/install passed; licensing, individual advisory dispositions and approved durable delivery remain open. Browser audio, native/physical handset qualification and companion/platform release gates remain separate. Later image bytes require their own applicable qualification.

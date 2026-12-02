@@ -91,6 +91,7 @@ jobs:
             build/candidate/kerberos-runtime.json
             build/candidate/view-lifecycle/report.json
             build/candidate/speech-x11/public-report.json
+            build/candidate/logging/report.json
             build/candidate/paid-voice/public-report.json
             build/candidate/paid-voice/wire/public-report.json
             build/oci/rehearsal/report.json

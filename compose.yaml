@@ -1,6 +1,12 @@
 name: coinline-adsi
+x-service-logging: &service-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
 services:
   gateway:
+    logging: *service-logging
     image: ${ADSI_GATEWAY_IMAGE:-coinline-adsi-gateway}
     build:
       context: .
@@ -15,6 +21,7 @@ services:
     networks: [lab]
 
   app:
+    logging: *service-logging
     image: ${ADSI_APP_IMAGE:-coinline-adsi-app}
     build:
       context: .
@@ -81,6 +88,7 @@ services:
       retries: 6
 
   migrate:
+    logging: *service-logging
     image: ${ADSI_APP_IMAGE:-coinline-adsi-app}
     pull_policy: never
     command: [python, -m, coinline_adsi.store]
@@ -93,6 +101,7 @@ services:
     networks: [data]
 
   db:
+    logging: *service-logging
     image: ${ADSI_POSTGRES_IMAGE:-coinline-adsi-postgres}
     build:
       context: .
@@ -113,6 +122,7 @@ services:
       retries: 8
 
   reference:
+    logging: *service-logging
     profiles: [verify]
     image: ${ADSI_REFERENCE_IMAGE:-coinline-adsi-reference}
     build:

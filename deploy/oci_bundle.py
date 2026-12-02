@@ -15,7 +15,7 @@ import subprocess
 import tarfile
 
 
-SKOPEO = 'quay.io/skopeo/stable@sha256:99093db6a83ff6fb3b57e348b6f9f7e5100098fa3cb5d9aa23a86099b479e528'
+SKOPEO = 'quay.io/skopeo/stable@sha256:e47b76ec1a1addfec0298b71ffe3f2212fa60593e87139513ccb87c84e4135a6'
 MANIFESTS = {'application/vnd.oci.image.index.v1+json', 'application/vnd.oci.image.manifest.v1+json',
              'application/vnd.docker.distribution.manifest.list.v2+json', 'application/vnd.docker.distribution.manifest.v2+json'}
 MAX_FILE = 1024 * 1024 * 1024

@@ -1,0 +1,39 @@
+# Alpha publication
+
+Keep the candidate, OCI archive and review assets private until the release operator authorizes publication of the exact bytes and scope. Passing tests does not approve findings, licences, platform claims or publication. The approval tools consume existing decisions; they do not create approval flags.
+
+Before that decision, retain the clean source commit, candidate and image digests, corresponding source and notices, all required gate reports, the OCI archive hash, proposed support matrix and per-finding decisions. Complete the applicable Docker Desktop check or record an explicit scope decision. Keep native and combined-release evidence separate from standalone evidence.
+
+The final operator decision covers the source commit, image indexes, OCI archive hash, manifest and accompanying asset hashes, supported profiles, remaining risks and destinations. After that authorization, use the approved directory containing `coinline-release.json` and exactly its referenced files. Its existing gate report must contain the actual evidence, and its distribution review must contain the decisions and `oci_archive_sha256`. Do not change a failed or untested gate to `PASS` to prepare this directory.
+
+Use the existing `alpha-release` GitHub environment. Confirm its access and protection configuration before relying on it. The approval workflow checks that it is readable and exists before using it; a missing or unreadable environment stops the workflow. It does not create an environment, add reviewers or approve a pending deployment. Any configured review requirement remains a separate GitHub control.
+
+## Stage approved bytes
+
+Stage on Linux from the exact release checkout with Docker, the pinned Skopeo helper and the approved registry credentials. This publication helper is separate from the Windows Docker Desktop installation check. Keep the Skopeo auth file private, owned by the staging user, outside the approved directory and out of artifacts. The copy helper runs with that user's UID and GID so it can read the private auth file and write its owned output without extra filesystem capabilities.
+
+```sh
+export COINLINE_RELEASE_AUTHORIZATION="approve:$source_commit:$manifest_sha256"
+python deploy/stage_approved.py \
+  --manifest "$approved/coinline-release.json" \
+  --archive "$retained/candidate.tar" --sha256 "$archive_sha256" \
+  --authfile "$private_authfile" \
+  --namespace "ghcr.io/$repository_lowercase" \
+  --output build/approved-staging
+```
+
+This command requires the existing approved manifest and review, validates every retained OCI blob before copying, compares the exact candidate source and images, and uses `--all --preserve-digests`. A changed digest fails staging. It uses new bounded helper containers and retains its report. It does not rebuild images or create the release tag.
+
+Verify the destination index, platform and configuration identities and perform the declared fresh-reader installation before publication. A transport copy alone does not prove startup, sign-in or SIP behavior. Retain that result with the exact destination digests.
+
+Create an unpublished prerelease draft in the same repository, targeting the full source commit and the approved alpha tag. Upload only the approved directory's files, including the manifest. Keep the draft unpublished. Record the numeric draft release ID and manifest SHA-256. Creating a tag or staging these assets requires the final authorization described above; these are not pre-approval preparation steps.
+
+## Verify approval inputs and publish
+
+Dispatch `Approve alpha release` on that exact tag with the draft release ID, manifest hash and the exact `approve:SOURCE_COMMIT:MANIFEST_SHA256` authorization value. It downloads assets by their GitHub API IDs, verifies their actual lengths and hashes, rejects unlisted or changed assets, and runs `deploy/validate_release.py`. Download credentials are not forwarded to asset-storage redirects. It produces `coinline-approved-alpha` and a separate receipt binding the source, tag, draft ID, manifest and approval run.
+
+Dispatch `Publish approved alpha` on the same tag with that approval run ID. A pull-request rehearsal is not an approval run. Publication checks the exact workflow path, event, source and successful conclusion, then validates the approved files and receipt again. The script checks destination digests and the draft's asset identities before publishing that same draft as a prerelease. It does not create a second release or substitute rebuilt bytes.
+
+The durable destinations are the approved GHCR component repositories and that GitHub prerelease's exact assets. Actions artifacts carry the approval handoff, not the sole durable image channel. The separate `Promote approved alpha` workflow remains held; standalone publication does not enable a deployment or alter a running installation.
+
+A local helper rehearsal does not establish actual GitHub environment authorization, registry permissions or published-reader acceptance. Record those outcomes when performed. No workflow or helper is permission to approve its own findings or bypass the operator decision.

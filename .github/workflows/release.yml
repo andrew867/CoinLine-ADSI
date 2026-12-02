@@ -27,14 +27,16 @@ jobs:
         run: |
           [[ "$APPROVAL_RUN" =~ ^[0-9]+$ ]]
           [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-alpha\.[0-9]+$ ]]
-          # Separate approval workflow, not the unqualified candidate workflow.
-          # Until that workflow exists and passes, publishing fails.
-          gh run view "$APPROVAL_RUN" --json workflowName,headSha,conclusion | jq -e --arg sha "$GITHUB_SHA" '.workflowName == "Approve alpha release" and .headSha == $sha and .conclusion == "success"' >/dev/null
+          # A pull-request rehearsal cannot authorize publication.
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$APPROVAL_RUN" | jq -e --arg sha "$GITHUB_SHA" '.name == "Approve alpha release" and .path == ".github/workflows/approve-alpha.yml" and .event == "workflow_dispatch" and .head_sha == $sha and .conclusion == "success"' >/dev/null
           mkdir -p build/approved-release
           gh run download "$APPROVAL_RUN" --name coinline-approved-alpha --dir build/approved-release
+          gh run download "$APPROVAL_RUN" --name coinline-alpha-approval-receipt --dir build/approval
           python -m pip install -r service/requirements.txt
           namespace="ghcr.io/$(printf '%s' "$GITHUB_REPOSITORY" | tr '[:upper:]' '[:lower:]')"
           python deploy/validate_release.py build/approved-release/coinline-release.json --commit "$GITHUB_SHA" --tag "$GITHUB_REF_NAME" --namespace "$namespace"
+          draft=$(python deploy/approval_inputs.py receipt --manifest build/approved-release/coinline-release.json --receipt build/approval/receipt.json --commit "$GITHUB_SHA" --tag "$GITHUB_REF_NAME" --approval-run-id "$APPROVAL_RUN")
+          printf 'COINLINE_APPROVED_DRAFT_ID=%s\n' "$draft" >> "$GITHUB_ENV"
       - name: Publish previously qualified exact digests
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

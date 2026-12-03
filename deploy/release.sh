@@ -1,11 +1,16 @@
 #!/usr/bin/env bash
 set -euo pipefail
 manifest=${1:?Supply the approved manifest from the release approval workflow}
+receipt=${2:?Supply the approval receipt from the same authority run}
 python deploy/approval_inputs.py environment --repository "$GITHUB_REPOSITORY"
 namespace="ghcr.io/$(printf '%s' "$GITHUB_REPOSITORY" | tr '[:upper:]' '[:lower:]')"
 python deploy/validate_release.py "$manifest" --commit "$GITHUB_SHA" --tag "$GITHUB_REF_NAME" --namespace "$namespace"
 [[ "${COINLINE_APPROVED_DRAFT_ID:?Supply the exact approval receipt draft ID}" =~ ^[1-9][0-9]*$ ]]
-python deploy/approval_inputs.py draft --repository "$GITHUB_REPOSITORY" --draft-release-id "$COINLINE_APPROVED_DRAFT_ID" --manifest "$manifest" --commit "$GITHUB_SHA" --tag "$GITHUB_REF_NAME"
+[[ "${COINLINE_APPROVAL_RUN_ID:?Supply the exact authority run ID}" =~ ^[1-9][0-9]*$ ]]
+approval=(--repository "$GITHUB_REPOSITORY" --manifest "$manifest" --receipt "$receipt" --commit "$GITHUB_SHA" --tag "$GITHUB_REF_NAME" --approval-run-id "$COINLINE_APPROVAL_RUN_ID")
+actual_draft=$(python deploy/approval_inputs.py receipt "${approval[@]}")
+test "$actual_draft" = "$COINLINE_APPROVED_DRAFT_ID"
+python deploy/approval_inputs.py draft "${approval[@]}"
 printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
 
 # Never rebuild here. Verify all staged registry digests before assigning tags.
@@ -21,5 +26,5 @@ while IFS=$'\t' read -r repository digest; do
 done < <(jq -er '.components | to_entries[] | select(.key != "postgres") | [.value.repository,.value.digest] | @tsv' "$manifest")
 
 # Publish the reviewed draft instead of creating a second release.
-python deploy/approval_inputs.py draft --repository "$GITHUB_REPOSITORY" --draft-release-id "$COINLINE_APPROVED_DRAFT_ID" --manifest "$manifest" --commit "$GITHUB_SHA" --tag "$GITHUB_REF_NAME"
-printf '{"draft":false,"prerelease":true,"make_latest":"false"}\n' | gh api --method PATCH "repos/$GITHUB_REPOSITORY/releases/$COINLINE_APPROVED_DRAFT_ID" --input - | jq -e --arg tag "$GITHUB_REF_NAME" '.draft == false and .prerelease == true and .tag_name == $tag' >/dev/null
+mkdir -p build/publication
+python deploy/approval_inputs.py publish "${approval[@]}" > build/publication/receipt.json

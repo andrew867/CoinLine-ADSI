@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import re
 import sys
+import tempfile
 import threading
 import time
 import unittest
@@ -29,6 +30,18 @@ class ApprovalInputTests(unittest.TestCase):
                        for index, (name, data) in enumerate(self.files.items(), 1)]
         self.draft = {'id': 1, 'draft': True, 'prerelease': True, 'tag_name': self.document['release_tag'],
                       'target_commitish': self.commit, 'assets': self.assets}
+        self.receipt = {'approval_run_id': '123', 'source_commit': self.commit,
+                        'release_tag': self.document['release_tag'],
+                        'manifest_sha256': hashlib.sha256(self.files['coinline-release.json']).hexdigest(),
+                        'draft_release_id': 1, 'repository': 'example/fixture',
+                        'assets': {asset['name']: {key: asset[key] for key in ('id', 'name', 'size', 'state', 'digest')}
+                                   for asset in self.assets}}
+        self.tag_ref = {'ref': 'refs/tags/' + self.document['release_tag'],
+                        'object': {'type': 'commit', 'sha': self.commit}}
+        self.annotated_tags = {}
+        self.patches = []
+        self.bad_publish_response = False
+        self.change_after_publish = False
         self.calls = []
         self.actual_bytes = {}
         self.redirect = None
@@ -67,7 +80,17 @@ class ApprovalInputTests(unittest.TestCase):
                     fixture.metadata_reads += 1
                     if fixture.change_on_second_metadata and fixture.metadata_reads == 2:
                         fixture.draft['target_commitish'] = 'e' * 40
+                    if fixture.change_after_publish and fixture.patches:
+                        fixture.assets[0]['id'] += 1000
                     body = json.dumps(fixture.draft).encode()
+                elif self.path == '/repos/example/fixture/git/ref/tags/' + fixture.document['release_tag']:
+                    body = json.dumps(fixture.tag_ref).encode()
+                elif self.path.startswith('/repos/example/fixture/git/tags/'):
+                    value = fixture.annotated_tags.get(self.path.rsplit('/', 1)[1])
+                    if value is None:
+                        self.send_error(404)
+                        return
+                    body = json.dumps(value).encode()
                 elif self.path.startswith('/repos/example/fixture/releases/assets/'):
                     index = int(self.path.rsplit('/', 1)[1])
                     asset = next(item for item in fixture.assets if item['id'] == index)
@@ -81,6 +104,27 @@ class ApprovalInputTests(unittest.TestCase):
                 else:
                     self.send_error(404)
                     return
+                self.send_response(200)
+                self.send_header('Content-Length', str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def do_PATCH(self):
+                if self.path != '/repos/example/fixture/releases/1' or \
+                        self.headers.get('Authorization') != 'Bearer synthetic-approval-token':
+                    self.send_error(403)
+                    return
+                size = int(self.headers.get('Content-Length', 0))
+                if not 0 < size <= 1024:
+                    self.send_error(400)
+                    return
+                value = json.loads(self.rfile.read(size))
+                fixture.patches.append(value)
+                fixture.draft.update(draft=value['draft'], prerelease=value['prerelease'])
+                result = copy.deepcopy(fixture.draft)
+                if fixture.bad_publish_response:
+                    result['id'] = 2
+                body = json.dumps(result).encode()
                 self.send_response(200)
                 self.send_header('Content-Length', str(len(body)))
                 self.end_headers()
@@ -106,7 +150,7 @@ class ApprovalInputTests(unittest.TestCase):
 
     def test_real_http_exact_inputs_and_existing_validator(self):
         result = self.fetch()
-        self.assertEqual(result, self.document)
+        self.assertEqual(result, (self.document, self.receipt['assets']))
         for name, expected in self.files.items():
             self.assertEqual((self.root / 'downloaded' / name).read_bytes(), expected)
         self.assertEqual(self.metadata_reads, 2)
@@ -122,7 +166,8 @@ class ApprovalInputTests(unittest.TestCase):
     def test_wrong_hash_refused_before_manifest_download(self):
         with self.assertRaisesRegex(ValueError, 'metadata differs'):
             self.fetch(manifest_sha='0' * 64)
-        self.assertEqual(self.calls, ['/repos/example/fixture/releases/1'])
+        self.assertEqual(self.calls, ['/repos/example/fixture/git/ref/tags/' + self.document['release_tag'],
+                                      '/repos/example/fixture/releases/1'])
 
     def test_changed_actual_bytes_refused(self):
         self.actual_bytes['coinline-release.json'] = b'x' * len(self.files['coinline-release.json'])
@@ -140,7 +185,8 @@ class ApprovalInputTests(unittest.TestCase):
         self.draft['id'] = 2
         with self.assertRaisesRegex(ValueError, 'Draft release ID differs'):
             self.fetch()
-        self.assertEqual(self.calls, ['/repos/example/fixture/releases/1'])
+        self.assertEqual(self.calls, ['/repos/example/fixture/git/ref/tags/' + self.document['release_tag'],
+                                      '/repos/example/fixture/releases/1'])
 
     def test_unlisted_and_unsafe_assets_refused(self):
         extra = {'id': 1000, 'name': 'unexpected.txt', 'state': 'uploaded', 'size': 1, 'digest': 'sha256:' + '0' * 64}
@@ -175,7 +221,7 @@ class ApprovalInputTests(unittest.TestCase):
         self.redirect = 'https://example.invalid/credential-target'
         with self.assertRaisesRegex(ValueError, 'Unapproved asset redirect'):
             self.fetch()
-        self.assertEqual(len(self.calls), 2)
+        self.assertEqual(len(self.calls), 3)
 
     def test_supported_storage_redirect_strips_token_on_actual_http(self):
         fixture = self
@@ -210,12 +256,15 @@ class ApprovalInputTests(unittest.TestCase):
         self.assertIsNone(self.redirected_authorization)
 
     def test_approval_receipt_cannot_change_source_or_run(self):
-        receipt = {'approval_run_id': '123', 'source_commit': self.commit,
-                   'release_tag': self.document['release_tag'], 'manifest_sha256': self.manifest_sha,
-                   'draft_release_id': 1}
-        approval_inputs.verify_receipt(receipt, self.manifest, self.commit, self.document['release_tag'], '123')
+        receipt = self.receipt
+        approval_inputs.verify_receipt(receipt, self.manifest, self.commit, self.document['release_tag'], '123', 'example/fixture')
         with self.assertRaisesRegex(ValueError, 'authority run'):
-            approval_inputs.verify_receipt(receipt, self.manifest, self.commit, self.document['release_tag'], '124')
+            approval_inputs.verify_receipt(receipt, self.manifest, self.commit, self.document['release_tag'], '124', 'example/fixture')
+        with self.assertRaisesRegex(ValueError, 'authority run'):
+            approval_inputs.verify_receipt(receipt, self.manifest, self.commit, self.document['release_tag'], '123', 'other/fixture')
+        del receipt['assets']
+        with self.assertRaisesRegex(ValueError, 'asset identities'):
+            approval_inputs.verify_receipt(receipt, self.manifest, self.commit, self.document['release_tag'], '123', 'example/fixture')
 
     def test_conflicting_asset_hashes_refused(self):
         changed = copy.deepcopy(self.document)
@@ -310,8 +359,14 @@ class ApprovalInputTests(unittest.TestCase):
         value = json.loads(receipt.read_text())
         self.assertEqual(value['draft_release_id'], 1)
         self.assertEqual(value['manifest_sha256'], self.manifest_sha)
+        self.assertEqual(value['assets'], self.receipt['assets'])
         approval_inputs.verify_receipt(value, self.root / 'downloaded/coinline-release.json',
-                                       self.commit, self.document['release_tag'], '123')
+                                       self.commit, self.document['release_tag'], '123', 'example/fixture')
+        options = ['approval_inputs', 'receipt', '--repository', 'example/fixture',
+                   '--manifest', str(self.root / 'downloaded/coinline-release.json'), '--receipt', str(receipt),
+                   '--commit', self.commit, '--tag', self.document['release_tag'], '--approval-run-id', '123']
+        with patch.object(sys, 'argv', options):
+            approval_inputs.main()
         self.assertEqual(self.calls[0], '/repos/example/fixture/environments/alpha-release')
 
     def test_upstream_postgres_is_refused_before_staging(self):
@@ -335,11 +390,80 @@ class ApprovalInputTests(unittest.TestCase):
 
     def test_draft_still_has_exact_approved_asset_metadata(self):
         approval_inputs.check_draft(self.github, 'example/fixture', 1, self.manifest,
-                                    self.commit, self.document['release_tag'])
+                                    self.commit, self.document['release_tag'], self.receipt)
         self.assets[0]['digest'] = 'sha256:' + 'e' * 64
         with self.assertRaisesRegex(ValueError, 'changed after approval'):
             approval_inputs.check_draft(self.github, 'example/fixture', 1, self.manifest,
-                                        self.commit, self.document['release_tag'])
+                                        self.commit, self.document['release_tag'], self.receipt)
+
+    def test_recreated_asset_with_identical_bytes_is_refused(self):
+        self.assets[0]['id'] += 1000
+        with self.assertRaisesRegex(ValueError, 'identities changed'):
+            approval_inputs.publish(self.github, 'example/fixture', self.receipt, self.manifest,
+                                    self.commit, self.document['release_tag'], '123')
+        self.assertEqual(self.patches, [])
+
+    def test_live_tag_must_resolve_to_approved_commit(self):
+        for target in ({'type': 'commit', 'sha': 'e' * 40}, {'type': 'tree', 'sha': self.commit}):
+            self.tag_ref['object'] = target
+            with self.assertRaisesRegex(ValueError, 'Release tag'):
+                approval_inputs.publish(self.github, 'example/fixture', self.receipt, self.manifest,
+                                        self.commit, self.document['release_tag'], '123')
+        self.assertEqual(self.patches, [])
+
+    def test_annotated_tag_and_nesting_bound(self):
+        tag_sha = 'd' * 40
+        self.tag_ref['object'] = {'type': 'tag', 'sha': tag_sha}
+        self.annotated_tags[tag_sha] = {'sha': tag_sha, 'object': {'type': 'commit', 'sha': self.commit}}
+        approval_inputs.check_tag(self.github, 'example/fixture', self.commit, self.document['release_tag'])
+        self.annotated_tags[tag_sha]['object'] = {'type': 'tag', 'sha': tag_sha}
+        with self.assertRaisesRegex(ValueError, 'nesting'):
+            approval_inputs.check_tag(self.github, 'example/fixture', self.commit, self.document['release_tag'])
+
+    def test_actual_publish_command_rechecks_same_release_after_patch(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        path = Path(directory.name) / 'approval-receipt.json'
+        path.write_text(json.dumps(self.receipt))
+        options = ['approval_inputs', 'publish', '--repository', 'example/fixture',
+                   '--manifest', str(self.manifest), '--receipt', str(path), '--commit', self.commit,
+                   '--tag', self.document['release_tag'], '--approval-run-id', '123']
+        with patch.object(sys, 'argv', options), patch.object(approval_inputs, 'GitHub', return_value=self.github):
+            approval_inputs.main()
+        self.assertEqual(self.patches, [{'draft': False, 'prerelease': True, 'make_latest': 'false'}])
+        self.assertEqual(self.metadata_reads, 2)
+        self.assertFalse(self.draft['draft'])
+        self.assertEqual(self.calls[-2:], ['/repos/example/fixture/releases/1',
+                                         '/repos/example/fixture/git/ref/tags/' + self.document['release_tag']])
+
+    def test_publish_unlisted_approved_directory_file_is_refused(self):
+        (self.root / 'unlisted.txt').write_text('synthetic unapproved file')
+        with self.assertRaisesRegex(ValueError, 'unlisted files'):
+            approval_inputs.publish(self.github, 'example/fixture', self.receipt, self.manifest,
+                                    self.commit, self.document['release_tag'], '123')
+        self.assertEqual(self.patches, [])
+
+    def test_publish_response_and_separate_get_mismatch_are_not_success(self):
+        self.bad_publish_response = True
+        with self.assertRaisesRegex(ValueError, 'Publication response differs'):
+            approval_inputs.publish(self.github, 'example/fixture', self.receipt, self.manifest,
+                                    self.commit, self.document['release_tag'], '123')
+        self.assertEqual(len(self.patches), 1)
+        self.bad_publish_response = False
+        self.draft['draft'] = True
+        self.change_after_publish = True
+        self.patches.clear()
+        with self.assertRaisesRegex(ValueError, 'identities changed'):
+            approval_inputs.publish(self.github, 'example/fixture', self.receipt, self.manifest,
+                                    self.commit, self.document['release_tag'], '123')
+        self.assertEqual(len(self.patches), 1)
+
+    def test_publish_with_unprotected_environment_makes_no_patch(self):
+        self.environment['protection_rules'] = []
+        with self.assertRaisesRegex(ValueError, 'required reviewers'):
+            approval_inputs.publish(self.github, 'example/fixture', self.receipt, self.manifest,
+                                    self.commit, self.document['release_tag'], '123')
+        self.assertEqual(self.patches, [])
 
 
 if __name__ == '__main__':

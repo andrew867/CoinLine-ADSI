@@ -47,9 +47,16 @@ jobs:
           python -m pip install -r service/requirements.txt
           namespace="ghcr.io/$(printf '%s' "$GITHUB_REPOSITORY" | tr '[:upper:]' '[:lower:]')"
           python deploy/validate_release.py build/approved-release/coinline-release.json --commit "$GITHUB_SHA" --tag "$GITHUB_REF_NAME" --namespace "$namespace"
-          draft=$(python deploy/approval_inputs.py receipt --manifest build/approved-release/coinline-release.json --receipt build/approval/receipt.json --commit "$GITHUB_SHA" --tag "$GITHUB_REF_NAME" --approval-run-id "$APPROVAL_RUN")
+          draft=$(python deploy/approval_inputs.py receipt --repository "$GITHUB_REPOSITORY" --manifest build/approved-release/coinline-release.json --receipt build/approval/receipt.json --commit "$GITHUB_SHA" --tag "$GITHUB_REF_NAME" --approval-run-id "$APPROVAL_RUN")
           printf 'COINLINE_APPROVED_DRAFT_ID=%s\n' "$draft" >> "$GITHUB_ENV"
+          printf 'COINLINE_APPROVAL_RUN_ID=%s\n' "$APPROVAL_RUN" >> "$GITHUB_ENV"
       - name: Publish previously qualified exact digests
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: bash deploy/release.sh build/approved-release/coinline-release.json
+        run: bash deploy/release.sh build/approved-release/coinline-release.json build/approval/receipt.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: coinline-alpha-publication-receipt
+          path: build/publication/receipt.json
+          if-no-files-found: warn

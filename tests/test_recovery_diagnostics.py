@@ -1,6 +1,7 @@
 import hashlib
 import io
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -11,10 +12,23 @@ import unittest
 from unittest.mock import Mock, patch
 
 from live_sip_app import TerminalCall, TerminalErrors, container_states, terminal_configuration
-from live_recovery import recovered_call, recovery_failure
+from live_recovery import recovered_call, recovery_failure, select_restored_project
 
 
 class RecoveryDiagnosticTests(unittest.TestCase):
+    def test_restored_settings_cannot_replace_candidate_image_digests(self):
+        images = {name: 'example/' + name.lower() + '@sha256:' + '1' * 64 for name in
+                  ('ADSI_APP_IMAGE', 'ADSI_GATEWAY_IMAGE', 'ADSI_TERMINAL_IMAGE', 'ADSI_POSTGRES_IMAGE', 'ADSI_REFERENCE_IMAGE')}
+        with tempfile.TemporaryDirectory() as temporary, patch.dict(os.environ, images):
+            envfile = Path(temporary) / '.env.restored'
+            envfile.write_text(''.join(name + '=mutable-local-image\n' for name in images) + 'ADSI_WEB_PORT=28086\n')
+            lab = SimpleNamespace(project='synthetic-restored', images=images)
+            select_restored_project(lab, envfile)
+            self.assertEqual({name: os.environ[name] for name in images}, images)
+            self.assertEqual(os.environ['COMPOSE_PROJECT_NAME'], lab.project)
+            self.assertEqual(os.environ['COMPOSE_ENV_FILES'], str(envfile.resolve()))
+            self.assertEqual(os.environ['ADSI_WEB_PORT'], '28086')
+
     def test_terminal_pipe_protocol_preserves_marker_display_and_input(self):
         script = ('import json, sys; '
                   'print(json.dumps({"event":"call_start"}), flush=True); '

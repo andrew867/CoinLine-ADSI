@@ -102,6 +102,12 @@ def recovered_call(lab, output, stage):
             raise
 
 
+def select_restored_project(lab, envfile):
+    os.environ.update(settings(envfile))
+    os.environ.update(lab.images)
+    os.environ.update(COMPOSE_PROJECT_NAME=lab.project, COMPOSE_ENV_FILES=str(envfile.resolve()))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--candidate", type=Path, required=True)
@@ -159,8 +165,7 @@ def main():
         assert api.get("/providers").json() == expected["providers"]
     restored.run("exec", "-T", "app", "python", "-c", VERIFY)
     assert json.loads(restored.run("run", "--rm", "-T", "--no-deps", "terminal-emu", "resident")) == {"idle_display": "RECOVERY RESIDENT", "version": 9}
-    os.environ.update(settings(restored_env))
-    os.environ.update(COMPOSE_PROJECT_NAME=restored_project, COMPOSE_ENV_FILES=str(restored_env.resolve()))
+    select_restored_project(restored, restored_env)
     recovered_call(restored, args.output, "first_restored_call")
     report["results"]["restored_objects_and_actual_sip"] = "PASS"
     if args.browser:

@@ -4,6 +4,7 @@ This tool never creates Git tags, release records or public registry images.
 """
 
 import argparse
+from contextlib import contextmanager
 from datetime import datetime, timezone
 import hashlib
 import http.client
@@ -12,13 +13,17 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import time
+import uuid
 
 if __package__:
     from .alpha_manifest import COMPOSE_FILES, PROFILES, sha256
     from .init_lab import ROOT
+    from .provenance import collect as collect_provenance
 else:
     from alpha_manifest import COMPOSE_FILES, PROFILES, sha256
     from init_lab import ROOT
+    from provenance import collect as collect_provenance
 
 
 BUILD = {
@@ -33,19 +38,120 @@ BUILD = {
 }
 MODULE_COMPONENTS = {"gateway", "reference", "gateway_emu", "gateway_co_lan", "gateway_native"}
 PLATFORM = "linux/amd64"
+BUILDKIT = "moby/buildkit@sha256:baf6138eb8c37644800c7c913fba051e840ebb9ba13eaf92d92ef9a1712d0b4c"
 
 
-def command(*argv, capture=False):
-    return subprocess.run(argv, cwd=ROOT, check=True, text=True, capture_output=capture)
+def command(*argv, capture=False, timeout=None):
+    return subprocess.run(argv, cwd=ROOT, check=True, text=True, capture_output=capture, timeout=timeout)
 
 
-def repository_digest(tag: str) -> str:
+def repository_digest(tag: str, metadata: Path) -> str:
     repository = tag.rsplit(":", 1)[0]
-    refs = json.loads(command("docker", "image", "inspect", "--format", "{{json .RepoDigests}}", tag, capture=True).stdout)
-    matches = [ref for ref in refs if ref.split("@", 1)[0] in (repository, f"docker.io/library/{repository}")]
-    if len(matches) != 1 or not re.search(r"@sha256:[0-9a-f]{64}$", matches[0]):
-        raise ValueError("Image does not have one recorded repository digest.")
-    return matches[0]
+    digest = json.loads(metadata.read_text(encoding='utf-8')).get('containerimage.digest', '')
+    if re.fullmatch(r'sha256:[0-9a-f]{64}', digest) is None:
+        raise ValueError('Build export has no immutable registry root digest.')
+    reference = repository + '@' + digest
+    raw_manifest(reference)
+    return reference
+
+
+def push_build(builder, tag, dockerfile, revision, metadata, *, target=None, build_args=(), context='.'):
+    if re.fullmatch(r'127\.0\.0\.1:([1-9][0-9]{0,4})/[a-z0-9][a-z0-9_/-]*:[A-Za-z0-9_.-]+', tag) is None or \
+            int(tag.split(':', 1)[1].split('/')[0]) > 65535:
+        raise ValueError('Candidate build export requires a private loopback registry tag.')
+    build = ['docker', 'buildx', 'build', '--builder', builder, '--platform', PLATFORM,
+             '--provenance=mode=min,version=v1', '--metadata-file', str(metadata), '--file', str(dockerfile),
+             '--output', f'type=image,name={tag},push=true,registry.insecure=true',
+             '--label', f'org.opencontainers.image.revision={revision}',
+             '--label', 'org.opencontainers.image.source=https://github.com/andrew867/CoinLine-ADSI']
+    if target:
+        build.extend(('--target', target))
+    for value in build_args:
+        build.extend(('--build-arg', value))
+    command(*build, context)
+    return repository_digest(tag, metadata)
+
+
+@contextmanager
+def candidate_builder(directory, registry):
+    owner = uuid.uuid4().hex
+    name = 'coinline-candidate-' + owner[:16]
+    config = directory / 'buildkitd.toml'
+    config.write_text('[registry.' + json.dumps(registry.split('/')[0]) + ']\n  http = true\n', encoding='utf-8')
+    report = {'image': BUILDKIT, 'name': name, 'owner': owner, 'builds_completed': False, 'cleanup': {}}
+    report_path = directory / 'builder-report.json'
+    def save_report():
+        pending = report_path.with_suffix('.partial.json')
+        pending.write_text(json.dumps(report, indent=2) + '\n', encoding='utf-8')
+        pending.replace(report_path)
+    save_report()
+    attempted = False
+    failure = None
+    try:
+        existing = subprocess.run(['docker', 'container', 'inspect', name], cwd=ROOT, capture_output=True, timeout=10)
+        if existing.returncode == 0:
+            raise ValueError('Candidate builder name already exists.')
+        attempted = True
+        command('docker', 'run', '-d', '--name', name, '--privileged', '--network', 'host',
+                '--label', 'coinline.candidate.owner=' + owner,
+                '--cpus', '1.5', '--memory', '2g', '--memory-swap', '2g',
+                '--log-driver', 'json-file', '--log-opt', 'max-size=1m', '--log-opt', 'max-file=2',
+                '--mount', f'type=volume,src={name}-state,dst=/var/lib/buildkit',
+                '--mount', f'type=bind,src={config.resolve()},dst=/etc/buildkit/buildkitd.toml,readonly',
+                BUILDKIT, '--config', '/etc/buildkit/buildkitd.toml',
+                '--addr', 'unix:///run/buildkit/buildkitd.sock', timeout=180)
+        ready = False
+        for _ in range(6):
+            probe = subprocess.run(['docker', 'exec', name, 'buildctl', 'debug', 'workers'],
+                                   cwd=ROOT, capture_output=True, timeout=3)
+            if probe.returncode == 0:
+                ready = True
+                break
+            time.sleep(1)
+        if not ready:
+            raise ValueError('Candidate BuildKit did not become ready within its startup bound.')
+        host = json.loads(command('docker', 'inspect', '--format', '{{json .HostConfig}}', name, capture=True, timeout=10).stdout)
+        report['limits'] = {key: host[key] for key in ('NanoCpus', 'Memory', 'MemorySwap', 'NetworkMode', 'LogConfig')}
+        if host['NanoCpus'] != 1500000000 or host['Memory'] != 2 * 1024**3 or host['MemorySwap'] != 2 * 1024**3:
+            raise ValueError('Candidate BuildKit resource bounds differ.')
+        if host['NetworkMode'] != 'host' or host['LogConfig'] != {'Type': 'json-file', 'Config': {'max-size': '1m', 'max-file': '2'}}:
+            raise ValueError('Candidate BuildKit network or log bounds differ.')
+        command('docker', 'buildx', 'create', '--name', name, '--driver', 'remote', 'docker-container://' + name, timeout=30)
+        report['builder'] = command('docker', 'buildx', 'inspect', '--builder', name, capture=True, timeout=30).stdout
+        yield name
+        report['builds_completed'] = True
+    except BaseException as error:
+        failure = error
+        report['error_type'] = type(error).__name__
+        raise
+    finally:
+        cleanup_error = None
+        if attempted:
+            try:
+                state = subprocess.run(['docker', 'inspect', name],
+                                       cwd=ROOT, capture_output=True, text=True, timeout=10)
+                if state.returncode == 0:
+                    inspected = json.loads(state.stdout)[0]
+                    if (inspected['Config'].get('Labels') or {}).get('coinline.candidate.owner') != owner:
+                        raise ValueError('Refusing to stop a builder with different ownership.')
+                    value = inspected['State']
+                    if value['Running']:
+                        command('docker', 'stop', '--time', '10', inspected['Id'], timeout=20)
+                        value = json.loads(command('docker', 'inspect', '--format', '{{json .State}}', inspected['Id'],
+                                                   capture=True, timeout=10).stdout)
+                    report['cleanup'] = {key: value[key] for key in ('Running', 'ExitCode', 'OOMKilled', 'FinishedAt')}
+                    if value['Running'] or value['OOMKilled']:
+                        raise ValueError('Candidate BuildKit did not stop cleanly.')
+                else:
+                    report['cleanup'] = {'not_found_after_creation_attempt': True}
+                    if report['builds_completed']:
+                        raise ValueError('Candidate BuildKit final state is unavailable.')
+            except Exception as error:
+                cleanup_error = error
+                report['cleanup_error_type'] = type(error).__name__
+        save_report()
+        if cleanup_error is not None and failure is None:
+            raise cleanup_error
 
 
 def raw_manifest(ref: str) -> dict:
@@ -115,6 +221,14 @@ def inventory(ref: str, component: str, directory: Path) -> list[dict]:
     return assets
 
 
+def record_provenance(component, directory, name):
+    statements = collect_provenance(component, raw_manifest)
+    if not statements:
+        raise ValueError('Candidate build has no source-linked build provenance.')
+    (directory / (name + '.build-provenance.json')).write_text(json.dumps(statements, indent=2) + '\n', encoding='utf-8')
+    return statements
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--registry", required=True, help="127.0.0.1:PORT/local-namespace")
@@ -137,24 +251,19 @@ def main():
     needed = {"app", "gateway", "terminal", "reference", "postgres", *(PROFILES[profile][1] for profile in args.profiles)}
     components = {}
     inventories = {}
-    for component in BUILD:
-        if component not in needed:
-            continue
-        dockerfile, target, build_args = BUILD[component]
-        tag = f"{args.registry}/{component.replace('_', '-')}:{commit[:12]}"
-        build = ["docker", "build", "--platform", PLATFORM, "--tag", tag, "--file", dockerfile,
-                 "--label", f"org.opencontainers.image.revision={commit}",
-                 "--label", "org.opencontainers.image.source=https://github.com/andrew867/CoinLine-ADSI"]
-        if target:
-            build.extend(("--target", target))
-        for value in build_args:
-            build.extend(("--build-arg", value))
-        command(*build, ".")
-        command("docker", "push", tag)
-        ref = repository_digest(tag)
-        components[component] = record(ref, commit, component, args.output.parent)
-        inventories[component] = inventory(ref, component, args.output.parent)
-        print(f"Recorded candidate component {component}.", flush=True)
+    with candidate_builder(args.output.parent, args.registry) as builder:
+        for component in BUILD:
+            if component not in needed:
+                continue
+            dockerfile, target, build_args = BUILD[component]
+            tag = f"{args.registry}/{component.replace('_', '-')}:{commit[:12]}"
+            metadata = args.output.parent / (component + '.build-metadata.json')
+            ref = push_build(builder, tag, dockerfile, commit, metadata, target=target, build_args=build_args)
+            command('docker', 'pull', ref)
+            components[component] = record(ref, commit, component, args.output.parent)
+            record_provenance(components[component], args.output.parent, component)
+            inventories[component] = inventory(ref, component, args.output.parent)
+            print(f"Recorded candidate component {component}.", flush=True)
 
     migration_files = sorted((ROOT / "service/coinline_adsi/migrations").glob("*.sql"))
     schema_identity = hashlib.sha256("\n".join(f"{path.name}:{sha256(path)}" for path in migration_files).encode()).hexdigest()
@@ -175,6 +284,6 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except (ValueError, OSError, subprocess.CalledProcessError) as error:
+    except (ValueError, OSError, subprocess.SubprocessError) as error:
         print(f"Candidate staging failed ({type(error).__name__}).", file=sys.stderr)
         raise SystemExit(1)

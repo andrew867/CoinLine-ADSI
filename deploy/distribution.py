@@ -5,8 +5,6 @@ approve redistribution or resolve corresponding-source requirements.
 """
 
 import argparse
-import hashlib
-import http.client
 import json
 import os
 from pathlib import Path
@@ -31,12 +29,14 @@ if __package__:
     from .init_lab import ROOT
     from .runtime_presence import collect as runtime_presence
     from .kerberos_materials import collect as kerberos_materials
+    from .provenance import collect as collect_provenance, blob
 else:
     from alpha_manifest import sha256
     from build_candidate import raw_manifest
     from init_lab import ROOT
     from runtime_presence import collect as runtime_presence
     from kerberos_materials import collect as kerberos_materials
+    from provenance import collect as collect_provenance, blob
 
 
 DEBIAN_SOURCES = r'''
@@ -89,44 +89,8 @@ tar --null -T "$notice_paths" -czf -
 '''
 
 
-def blob(repository, digest):
-    host, name = repository.split("/", 1)
-    if not host.startswith("127.0.0.1:"):
-        raise ValueError("Provenance collector requires the private candidate registry.")
-    connection = http.client.HTTPConnection(host, timeout=30)
-    try:
-        connection.request("GET", f"/v2/{name}/blobs/{digest}")
-        response = connection.getresponse()
-        if response.status != 200:
-            raise ValueError("Candidate attestation blob unavailable.")
-        payload = response.read(16 * 1024 * 1024)
-    finally:
-        connection.close()
-    if "sha256:" + hashlib.sha256(payload).hexdigest() != digest:
-        raise ValueError("Candidate attestation blob hash differs.")
-    return payload
-
-
 def attestations(component):
-    ref = component["repository"] + "@" + component["digest"]
-    index = raw_manifest(ref)
-    statements = []
-    platforms = {item["digest"] for item in component["platforms"]}
-    for item in index.get("manifests", []):
-        if item.get("annotations", {}).get("vnd.docker.reference.type") != "attestation-manifest":
-            continue
-        target = item["annotations"].get("vnd.docker.reference.digest")
-        if target not in platforms:
-            raise ValueError("Attestation refers to an unexpected platform image.")
-        manifest = raw_manifest(component["repository"] + "@" + item["digest"])
-        for layer in manifest["layers"]:
-            if layer["mediaType"] != "application/vnd.in-toto+json":
-                continue
-            statement = json.loads(blob(component["repository"], layer["digest"]))
-            if not any("sha256:" + subject.get("digest", {}).get("sha256", "") == target for subject in statement.get("subject", [])):
-                raise ValueError("Provenance subject does not match the platform image.")
-            statements.append(statement)
-    return statements
+    return collect_provenance(component, raw_manifest)
 
 
 def main():

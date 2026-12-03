@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 manifest=${1:?Supply the approved manifest from the release approval workflow}
+python deploy/approval_inputs.py environment --repository "$GITHUB_REPOSITORY"
 namespace="ghcr.io/$(printf '%s' "$GITHUB_REPOSITORY" | tr '[:upper:]' '[:lower:]')"
 python deploy/validate_release.py "$manifest" --commit "$GITHUB_SHA" --tag "$GITHUB_REF_NAME" --namespace "$namespace"
 [[ "${COINLINE_APPROVED_DRAFT_ID:?Supply the exact approval receipt draft ID}" =~ ^[1-9][0-9]*$ ]]

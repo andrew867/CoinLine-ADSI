@@ -68,8 +68,22 @@ class GitHub:
 def check_environment(github, repository):
     require(re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+', repository) is not None, 'Repository identity is invalid.')
     value = github.metadata(f'/repos/{repository}/environments/alpha-release')
-    require(value.get('name') == 'alpha-release', 'Release environment is unavailable.')
-    return {'name': value['name'], 'protection_rule_types': [rule['type'] for rule in value.get('protection_rules', [])]}
+    require(isinstance(value, dict) and value.get('name') == 'alpha-release',
+            'Release environment is unavailable.')
+    rules = value.get('protection_rules')
+    require(isinstance(rules, list) and all(isinstance(rule, dict) and isinstance(rule.get('type'), str)
+                                          for rule in rules), 'Release protection rules are malformed.')
+    required = [rule for rule in rules if rule['type'] == 'required_reviewers']
+    require(len(required) == 1, 'Release environment requires configured required reviewers.')
+    reviewers = required[0].get('reviewers')
+    require(isinstance(reviewers, list) and bool(reviewers), 'Required reviewers are missing or malformed.')
+    for reviewer in reviewers:
+        require(isinstance(reviewer, dict) and reviewer.get('type') in ('User', 'Team') and
+                isinstance(reviewer.get('reviewer'), dict) and
+                type(reviewer['reviewer'].get('id')) is int and reviewer['reviewer']['id'] > 0,
+                'Required reviewer identity is malformed.')
+    return {'name': value['name'], 'protection_rule_types': [rule['type'] for rule in rules],
+            'required_reviewer_count': len(reviewers)}
 
 
 def check_authorization(value, commit, manifest_sha):

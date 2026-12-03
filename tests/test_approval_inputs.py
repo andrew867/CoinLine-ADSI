@@ -5,6 +5,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
+import re
 import sys
 import threading
 import time
@@ -34,6 +35,9 @@ class ApprovalInputTests(unittest.TestCase):
         self.metadata_reads = 0
         self.change_on_second_metadata = False
         self.environment_missing = False
+        self.environment_status = 200
+        self.environment = {'name': 'alpha-release', 'protection_rules': [
+            {'type': 'required_reviewers', 'reviewers': [{'type': 'User', 'reviewer': {'id': 17}}]}]}
         self.redirected_authorization = 'not observed'
         self.redirect_payload = b'synthetic approved storage payload'
         fixture = self
@@ -55,7 +59,10 @@ class ApprovalInputTests(unittest.TestCase):
                     self.send_error(401)
                     return
                 if self.path == '/repos/example/fixture/environments/alpha-release' and not fixture.environment_missing:
-                    body = json.dumps({'name': 'alpha-release', 'protection_rules': []}).encode()
+                    if fixture.environment_status != 200:
+                        self.send_error(fixture.environment_status)
+                        return
+                    body = json.dumps(fixture.environment).encode()
                 elif self.path == '/repos/example/fixture/releases/1':
                     fixture.metadata_reads += 1
                     if fixture.change_on_second_metadata and fixture.metadata_reads == 2:
@@ -221,6 +228,74 @@ class ApprovalInputTests(unittest.TestCase):
         with self.assertRaises(httpx.HTTPStatusError):
             approval_inputs.check_environment(self.github, 'example/fixture')
         self.assertEqual(self.calls, ['/repos/example/fixture/environments/alpha-release'])
+
+    def test_environment_without_required_reviewers_is_refused(self):
+        for rules in ([], None, {}, [{'type': 'wait_timer', 'wait_timer': 30}]):
+            with self.subTest(rules=rules):
+                self.environment['protection_rules'] = rules
+                with self.assertRaisesRegex(ValueError, 'reviewer|protection'):
+                    approval_inputs.check_environment(self.github, 'example/fixture')
+        del self.environment['protection_rules']
+        with self.assertRaisesRegex(ValueError, 'reviewer|protection'):
+            approval_inputs.check_environment(self.github, 'example/fixture')
+
+    def test_environment_malformed_reviewers_are_refused(self):
+        for reviewers in (None, [], {}, [None], [{'type': 'User'}],
+                          [{'type': 'Other', 'reviewer': {'id': 17}}],
+                          [{'type': 'User', 'reviewer': {'id': True}}],
+                          [{'type': 'Team', 'reviewer': {'id': 0}}]):
+            with self.subTest(reviewers=reviewers):
+                self.environment['protection_rules'] = [{'type': 'required_reviewers', 'reviewers': reviewers}]
+                with self.assertRaisesRegex(ValueError, 'reviewer'):
+                    approval_inputs.check_environment(self.github, 'example/fixture')
+        for value in (None, [], {'name': 'other', 'protection_rules': []},
+                      {'name': 'alpha-release', 'protection_rules': [None]}):
+            self.environment = value
+            with self.assertRaisesRegex(ValueError, 'environment|protection'):
+                approval_inputs.check_environment(self.github, 'example/fixture')
+
+    def test_environment_http_failure_is_not_a_configuration_pass(self):
+        for status in (403, 404, 500):
+            with self.subTest(status=status):
+                self.environment_status = status
+                with self.assertRaises(httpx.HTTPStatusError):
+                    approval_inputs.check_environment(self.github, 'example/fixture')
+
+    def test_environment_accepts_configured_user_or_team_without_choosing_policy(self):
+        for kind in ('User', 'Team'):
+            self.environment['protection_rules'][0]['reviewers'][0]['type'] = kind
+            result = approval_inputs.check_environment(self.github, 'example/fixture')
+            self.assertEqual(result['required_reviewer_count'], 1)
+            self.assertNotIn('prevent_self_review', result)
+
+    def test_both_workflows_precheck_before_binding_environment(self):
+        for name, protected in (('approve-alpha.yml', 'approve'), ('release.yml', 'release')):
+            workflow = (ROOT / '.github/workflows' / name).read_text()
+            jobs = dict(re.findall(r'^  ([a-z_]+):\n(.*?)(?=^  [a-z_]+:|\Z)',
+                                   workflow.split('jobs:\n', 1)[1], re.M | re.S))
+            self.assertIn('environment', jobs)
+            self.assertNotIn('    environment:', jobs['environment'])
+            self.assertIn('approval_inputs.py environment', jobs['environment'])
+            self.assertIn('    needs: environment\n', jobs[protected])
+            self.assertIn('    environment: alpha-release\n', jobs[protected])
+        script = (ROOT / 'deploy/release.sh').read_text()
+        self.assertLess(script.index('approval_inputs.py environment'), script.index('docker login'))
+
+    def test_fetch_command_refuses_unprotected_environment_before_downloading(self):
+        self.environment['protection_rules'] = []
+        receipt = self.root / 'approval-receipt.json'
+        options = ['approval_inputs', 'fetch', '--repository', 'example/fixture', '--draft-release-id', '1',
+                   '--manifest-sha256', self.manifest_sha, '--commit', self.commit,
+                   '--tag', self.document['release_tag'], '--namespace', self.namespace,
+                   '--output', str(self.root / 'downloaded'), '--receipt', str(receipt), '--approval-run-id', '123']
+        with patch.object(sys, 'argv', options), patch.object(approval_inputs, 'GitHub', return_value=self.github), \
+                patch.dict(os.environ, {'GH_TOKEN': 'synthetic-approval-token',
+                                       'COINLINE_RELEASE_AUTHORIZATION': f'approve:{self.commit}:{self.manifest_sha}'}):
+            with self.assertRaisesRegex(ValueError, 'required reviewers'):
+                approval_inputs.main()
+        self.assertEqual(self.calls, ['/repos/example/fixture/environments/alpha-release'])
+        self.assertFalse(receipt.exists())
+        self.assertFalse((self.root / 'downloaded').exists())
 
     def test_actual_fetch_command_and_receipt_command(self):
         receipt = self.root / 'approval-receipt.json'

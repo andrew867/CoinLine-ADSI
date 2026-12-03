@@ -1,6 +1,7 @@
 """Restore an encrypted synthetic candidate to empty volumes and exercise SIP."""
 
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -15,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from deploy import recovery
 from deploy.init_lab import settings
-from live_sip_app import terminal
+from live_sip_app import terminal, container_states
 
 
 SEED = r'''
@@ -60,6 +61,45 @@ async def main():
     db.close()
 asyncio.run(main())
 '''
+
+
+def recovery_failure(lab, handset, output, stage):
+    """Retain bounded evidence for the actual restored project before cleanup."""
+    observed = datetime.now(timezone.utc).isoformat()
+    value = {"stage": stage, "observed_at": observed, "project": lab.project,
+             "expected_terminal_image": lab.images["ADSI_TERMINAL_IMAGE"],
+             "terminal": handset.diagnostics()}
+    try:
+        selected = subprocess.run([*lab.compose, "ps", "-aq", "app", "gateway", "db"],
+                                  cwd=ROOT, env=lab.environment, capture_output=True, timeout=5, check=False)
+        ids = selected.stdout.decode().split()
+        value["restored_services"] = container_states(ids) if selected.returncode == 0 else {"ps_returncode": selected.returncode}
+    except (OSError, subprocess.TimeoutExpired, UnicodeError) as error:
+        value["restored_services"] = {"capture_error": type(error).__name__}
+    _, stderr = handset.errors.snapshot()
+    try:
+        recovery.write_private(output / "terminal-stderr.private.log", stderr)
+        value["private_stderr_retained"] = True
+        value["private_stderr_bytes"] = len(stderr)
+        value["private_stderr_sha256"] = hashlib.sha256(stderr).hexdigest()
+    except OSError as error:
+        value["private_stderr_error_type"] = type(error).__name__
+    recovery.write_private(output / "failure-diagnostics.json", (json.dumps(value, indent=2) + "\n").encode())
+
+
+def recovered_call(lab, output, stage):
+    with terminal("6501") as handset:
+        try:
+            handset.display("RECOVERED ALPHA")
+            time.sleep(.8)
+            handset.press("0")
+            assert handset.process.wait(timeout=20) == 0
+        except BaseException:
+            try:
+                recovery_failure(lab, handset, output, stage)
+            except Exception as error:
+                print(json.dumps({"recovery_diagnostic_error_type": type(error).__name__}), flush=True)
+            raise
 
 
 def main():
@@ -121,11 +161,7 @@ def main():
     assert json.loads(restored.run("run", "--rm", "-T", "--no-deps", "terminal-emu", "resident")) == {"idle_display": "RECOVERY RESIDENT", "version": 9}
     os.environ.update(settings(restored_env))
     os.environ.update(COMPOSE_PROJECT_NAME=restored_project, COMPOSE_ENV_FILES=str(restored_env.resolve()))
-    with terminal("6501") as handset:
-        handset.display("RECOVERED ALPHA")
-        time.sleep(.8)
-        handset.press("0")
-        assert handset.process.wait(timeout=20) == 0
+    recovered_call(restored, args.output, "first_restored_call")
     report["results"]["restored_objects_and_actual_sip"] = "PASS"
     if args.browser:
         browser_env = {**os.environ, "ADSI_ENV_FILE": str(restored_env.resolve())}
@@ -142,11 +178,7 @@ def main():
     restored.run("up", "-d", "--no-deps", "--no-build", "--force-recreate", "--wait", "app")
     assert restored.container("db")["Id"] == db_id
     restored.run("exec", "-T", "app", "python", "-c", VERIFY)
-    with terminal("6501") as handset:
-        handset.display("RECOVERED ALPHA")
-        time.sleep(.8)
-        handset.press("0")
-        assert handset.process.wait(timeout=20) == 0
+    recovered_call(restored, args.output, "configuration_canary_recovered_call")
     report["results"]["failed_config_canary_and_recovered_call"] = "PASS"
     broken = args.project + "-recovery-broken-app"
     dockerfile = f'FROM {restored.images["ADSI_APP_IMAGE"]}\nCMD ["python", "-c", "raise SystemExit(42)"]\n'
@@ -159,11 +191,7 @@ def main():
     assert restored.container("app")["Config"]["Image"] == restored.images["ADSI_APP_IMAGE"]
     assert restored.container("gateway")["Config"]["Image"] == restored.images["ADSI_GATEWAY_IMAGE"]
     assert restored.container("db")["Id"] == db_id
-    with terminal("6501") as handset:
-        handset.display("RECOVERED ALPHA")
-        time.sleep(.8)
-        handset.press("0")
-        assert handset.process.wait(timeout=20) == 0
+    recovered_call(restored, args.output, "image_canary_recovered_call")
     report["results"]["failed_image_canary_and_digest_rollback"] = "PASS"
     entries = recovery.unseal(archive.read_bytes(), key.read_bytes())
     saved = json.loads(entries["record.json"])

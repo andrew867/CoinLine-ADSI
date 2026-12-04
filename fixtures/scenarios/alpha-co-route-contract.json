@@ -1,0 +1,28 @@
+{
+  "scope": "synthetic laboratory route contract, not observed native acceptance",
+  "sipCodec": "PCMU/8000",
+  "dtmf": "in-band",
+  "registration": false,
+  "routes": [
+    {"extension": "2374", "aliases": ["2374", "7095550174", "17095550174"], "costCents": 0},
+    {"extension": "6500", "aliases": ["6500", "7095550160", "17095550160"], "costCents": 0},
+    {"extension": "6501", "aliases": ["6501", "7095550161", "17095550161"], "costCents": 0},
+    {"extension": "6502", "aliases": ["6502", "7095550162", "17095550162"], "costCents": 0},
+    {"extension": "6503", "aliases": ["6503", "7095550163", "17095550163"], "costCents": 0},
+    {"extension": "6505", "aliases": ["6505", "7095550165", "17095550165"], "costCents": 0},
+    {"extension": "6506", "aliases": ["6506", "7095550166", "17095550166"], "costCents": 0},
+    {"extension": "6507", "aliases": ["6507", "7095550167", "17095550167"], "costCents": 0},
+    {"extension": "6508", "aliases": ["6508", "7095550168", "17095550168"], "costCents": 0}
+  ],
+  "loopbackExtensions": ["2374"],
+  "excludedExtensions": ["6504", "6599"],
+  "ordinaryPaidControl": {
+    "syntheticNumber": "7095550199",
+    "costCents": 25,
+    "route": "ordinary laboratory voice sink, never ADSI or external carrier",
+    "withheldPayment": "prompt, no ordinary voice outpulse",
+    "acceptedPayment": "outpulse and connect only to ordinary laboratory voice sink, record normal accounting outcome",
+    "repeat": ["before free-table publication", "after cold install", "after warm restart"]
+  },
+  "localRouteFailure": "terminate locally, never fall through to ordinary routing"
+}

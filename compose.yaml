@@ -93,7 +93,10 @@ services:
     networks: [data]
 
   db:
-    image: postgres:17-bookworm
+    image: ${ADSI_POSTGRES_IMAGE:-coinline-adsi-postgres}
+    build:
+      context: .
+      dockerfile: deploy/postgres/Dockerfile
     environment:
       POSTGRES_DB: coinline
       POSTGRES_USER: postgres
@@ -111,6 +114,7 @@ services:
 
   reference:
     profiles: [verify]
+    image: ${ADSI_REFERENCE_IMAGE:-coinline-adsi-reference}
     build:
       context: .
       dockerfile: deploy/asterisk/Dockerfile
@@ -121,6 +125,7 @@ services:
 
   terminal-emu:
     profiles: [verify]
+    image: ${ADSI_TERMINAL_IMAGE:-coinline-adsi-terminal-emu}
     logging:
       driver: none
     build:

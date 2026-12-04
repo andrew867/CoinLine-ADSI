@@ -1,0 +1,92 @@
+name: Verify alpha candidate digests
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'deploy/**'
+      - 'compose*.yaml'
+      - 'service/**'
+      - 'terminal-emu/**'
+      - 'web/**'
+      - 'tests/**'
+      - '.github/workflows/alpha-candidate.yml'
+permissions:
+  contents: read
+jobs:
+  standard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: andrew867/shadybank
+          ref: 4fb8fc3f78c2ae60e5cd8ffec0a097ee1feed910
+          path: build/released-bank
+      - name: Prepare isolated candidate environment
+        run: |
+          python -m pip install -r service/requirements.txt
+          python tests/check_design.py
+          python deploy/check_release_tree.py
+          PYTHONPATH=service python -m unittest discover -s tests
+          docker run -d --name coinline-adsi-alpha-candidate-registry -p 127.0.0.1:25000:5000 registry:2
+          mkdir -p build/candidate
+          docker build -f deploy/asterisk/diagnostic.Dockerfile -t coinline-ari-diagnostics .
+      - name: Build committed source and record immutable digests
+        run: python deploy/build_candidate.py --registry 127.0.0.1:25000/coinline-adsi-alpha --output build/candidate/candidate.json --profiles standard
+      - name: Prepare Chromium
+        working-directory: web
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Install and verify exact digests
+        run: |
+          python tests/verify_candidate.py --candidate build/candidate/candidate.json --project coinline-adsi-ci-alpha --env-file build/candidate/.env.candidate --report build/candidate/verification.json --browser --ari-diagnostic-image coinline-ari-diagnostics --external-bank-source build/released-bank
+      - name: Qualify isolated ordinary paid voice fixture
+        run: |
+          docker build -f tests/paid_voice/Dockerfile -t coinline-adsi-paid-voice-probe:qualification .
+          python tests/live_paid_voice.py --candidate build/candidate/candidate.json --project coinline-adsi-paid-voice-ci --output build/candidate/paid-voice --probe-image coinline-adsi-paid-voice-probe:qualification --subnet 10.254.240.0/28
+          python tests/live_paid_voice_wire.py --qualification build/candidate/paid-voice --output build/candidate/paid-voice/wire --name coinline-adsi-paid-voice-wire-ci
+      - name: Collect exact distribution evidence
+        run: |
+          mkdir -p build/tools
+          curl -fsSL https://github.com/anchore/syft/releases/download/v1.57.2/syft_1.57.2_linux_amd64.tar.gz -o build/tools/syft.tar.gz
+          echo 'ad92bd3ec1b94a3df01d4d0aec199afa9c42b72e86da436ff5f837914d32706b  build/tools/syft.tar.gz' | sha256sum -c
+          tar xzf build/tools/syft.tar.gz -C build/tools syft
+          curl -fsSL https://github.com/aquasecurity/trivy/releases/download/v0.76.2/trivy_0.76.2_Linux-64bit.tar.gz -o build/tools/trivy.tar.gz
+          echo 'bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf  build/tools/trivy.tar.gz' | sha256sum -c
+          tar xzf build/tools/trivy.tar.gz -C build/tools trivy
+          python deploy/distribution.py --candidate build/candidate/candidate.json --output build/candidate/distribution --syft "$PWD/build/tools/syft" --trivy "$PWD/build/tools/trivy" --sources
+          python deploy/source_integrity.py --candidate build/candidate/candidate.json --review build/candidate/distribution/review.json --output build/candidate/distribution/debian-source-integrity.json
+          image=$(python -c 'import json; c=json.load(open("build/candidate/candidate.json"))["components"]["app"]; print(c["repository"]+"@"+c["digest"])')
+          python deploy/python_sources.py --image "$image" --output build/candidate/distribution/python-source
+      - name: Restore retained images in an independent empty environment
+        run: |
+          python deploy/oci_bundle.py export --candidate build/candidate/candidate.json --registry-container coinline-adsi-alpha-candidate-registry --output build/oci/layouts --archive build/oci/candidate.tar
+          checksum=$(sha256sum build/oci/candidate.tar | cut -d' ' -f1)
+          docker build -f deploy/oci-rehearsal/Dockerfile -t coinline-adsi-oci-driver:qualification .
+          python tests/oci_rehearsal.py --archive build/oci/candidate.tar --sha256 "$checksum" --source-registry-container coinline-adsi-alpha-candidate-registry --driver-image coinline-adsi-oci-driver:qualification --output build/oci/rehearsal
+      - name: Record candidate evidence only
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: coinline-unqualified-alpha
+          path: |
+            build/candidate/candidate.json
+            build/candidate/*.modules.txt
+            build/candidate/*.packages.txt
+            build/candidate/*.python.txt
+            build/candidate/*.pgdriver.txt
+            build/candidate/source.tar.gz
+            build/candidate/long-frame/vectors.json
+            build/candidate/recovery/report.json
+            build/candidate/external-bank/report.json
+            build/candidate/distribution/**
+            build/candidate/verification.json
+            build/candidate/view-lifecycle/report.json
+            build/candidate/paid-voice/public-report.json
+            build/candidate/paid-voice/wire/public-report.json
+            build/oci/rehearsal/report.json
+            build/oci/rehearsal/install-report.json
+            build/oci/rehearsal/restored/restore-report.json
+          if-no-files-found: warn

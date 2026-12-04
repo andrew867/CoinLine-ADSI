@@ -30,10 +30,22 @@
     "compose": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["bundle", "source_bundle", "compose_minimum", "python_minimum", "schema_version", "graph_version"],
+      "required": ["bundle", "source_bundle", "files", "compose_minimum", "python_minimum", "schema_version", "graph_version"],
       "properties": {
         "bundle": {"$ref": "#/$defs/asset"},
         "source_bundle": {"$ref": "#/$defs/asset"},
+        "files": {
+          "type": "object",
+          "required": ["compose.yaml", "deploy/postgres/00-roles.sh"],
+          "additionalProperties": false,
+          "properties": {
+            "compose.yaml": {"$ref": "#/$defs/sha256"},
+            "compose.native.yaml": {"$ref": "#/$defs/sha256"},
+            "compose.emu.yaml": {"$ref": "#/$defs/sha256"},
+            "compose.co-lan.yaml": {"$ref": "#/$defs/sha256"},
+            "deploy/postgres/00-roles.sh": {"$ref": "#/$defs/sha256"}
+          }
+        },
         "compose_minimum": {"$ref": "#/$defs/version"},
         "python_minimum": {"$ref": "#/$defs/version"},
         "schema_version": {"$ref": "#/$defs/nonempty"},
@@ -156,6 +168,7 @@
     "version": {"type": "string", "pattern": "^[0-9]+\\.[0-9]+(?:\\.[0-9]+)?$"},
     "commit": {"type": "string", "pattern": "^[0-9a-f]{40}$"},
     "digest": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
+    "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
     "asset": {
       "type": "object",
       "additionalProperties": false,

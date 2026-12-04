@@ -360,6 +360,10 @@ Json runCall(pj::Endpoint &endpoint, pj::Account &account, const std::string &sc
     Call call(account, port);
     pj::CallOpParam operation(true);
     operation.opt.videoCount = 0;
+    // An opt-in test marker separates container/PJSIP startup from call timing.
+    if (const char *probe = std::getenv("ADSI_EMULATOR_TEST_READY"); probe && std::string_view(probe) == "1") {
+        std::cout << Json{{"event", "call_start"}}.dump() << std::endl;
+    }
     call.makeCall(uri, operation);
     const auto limit = Clock::now() + std::chrono::seconds(scenario == "interactive" ? 900 : 16);
     std::string pendingInput;

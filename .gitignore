@@ -6,6 +6,7 @@
 **/node_modules/
 /web/test-results/
 /web/playwright-report/
+/web/third-party-notices.txt
 /build/
 /dist/
 **/dist/

@@ -10,16 +10,14 @@ The bundled **InfoLine** application provides Canadian news, weather, stock quot
 
 ## Quick start
 
-Install Docker with Compose and Python 3.11 or later. On Windows use an MSYS2 MINGW64 shell with Docker and Python on its path. Start Docker before running these commands.
+Install Docker with Compose 2.24.4 or later and Python 3.11 or later. On Windows use an MSYS2 MINGW64 shell with Docker and Python on its path. Start Docker before running these commands.
 
 **The first build takes a long time.** It compiles Asterisk 22.12.0 from source with a small set of modules, as well as the software handset. Subsequent builds can reuse Docker's build cache.
 
 ```sh
 git clone https://github.com/andrew867/CoinLine-ADSI.git
 cd CoinLine-ADSI
-python deploy/init_lab.py
-docker compose --profile verify build gateway app terminal-emu
-docker compose --profile verify up -d --no-build --wait gateway app
+python deploy/bootstrap.py up
 ```
 
 The initializer creates an ignored `.env` file with local credentials. Print just the console access code, not the entire file:
@@ -29,7 +27,7 @@ sed -n 's/^ADSI_ADMIN_PASSWORD=//p' .env
 ```
 
 1. Open the [operator console](http://127.0.0.1:8080) and sign in with that code. **Applications** is the graph editor, revision history and fixture simulator. **Setup** shows incoming routes and lets you validate and save provider settings and configure the resident feature.
-2. From the checkout, run `python terminal-emu/view.py` in a separate shell and open the [SIP handset](http://127.0.0.1:8091). Leave the script running; Compose does not publish port 8091. The local web UI starts the `terminal-emu` container when you dial; it makes an actual SIP call over the Docker network rather than just previewing a graph.
+2. From the checkout, run `python deploy/bootstrap.py view` in a separate shell and open the [SIP handset](http://127.0.0.1:8091). This starts `terminal-emu/view.py` with the same Compose project and configuration. Leave the script running; Compose does not publish port 8091. The local web UI starts the `terminal-emu` container when you dial; it makes an actual SIP call over the Docker network rather than just previewing a graph. The direct `python terminal-emu/view.py` command remains available for the default Compose configuration.
 3. Dial **6501** for InfoLine. Use the onscreen softkeys or the numeric keypad to navigate. No live provider keys or real accounts are required.
 
 The welcome screen reads `COINLINE INFOLINE`. Its keys are 1 News, 2 Weather, 3 Finance, 4 Lotto, 5 More and 0 Exit. More opens Flights, Directory (Dir), Travel, Movies and Parcels. Travel contains road conditions, ferry status and transit; weather alerts are under Weather. The optional information assistant is under Travel. User-published application revisions can change the menus.
@@ -149,7 +147,7 @@ The host port settings are `ADSI_SIP_PORT` (5060) and `ADSI_WEB_PORT` (8080). `A
 - [Data and access](docs/spec/data-and-access.md), [regional providers](docs/spec/regional-providers.md), [screenphone services](docs/plan/screenphone-experience.md), [NL travel](docs/plan/nl-travel.md), [ShadyBank](docs/plan/shadybank.md)
 - [Local lab results](docs/status/local-lab.md), [Canadian provider tests](docs/status/regional-lab.md), [sources](docs/sources.md)
 
-To run the 86 Python unit tests and design checks without a SIP server:
+To run the Python unit tests and design checks without a SIP server:
 
 ```sh
 python -m pip install -r service/requirements.txt
@@ -182,4 +180,4 @@ The optional native Asterisk comparator is the `reference` service in the `verif
 
 ## License
 
-CoinLine ADSI is licensed under the [MIT License](LICENSE), copyright Andrew Green. Asterisk, PJPROJECT, SpanDSP and other third-party dependencies retain their own licenses.
+CoinLine ADSI is licensed under the [MIT License](LICENSE), copyright Andrew Green. Asterisk, PJPROJECT, SpanDSP and other dependencies retain their own licenses; see [third-party distribution notes](THIRD-PARTY.md).

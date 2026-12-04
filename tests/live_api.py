@@ -15,7 +15,8 @@ DATA = json.loads((ROOT / "fixtures/apps/weather.graph.json").read_text(encoding
 def lab_value(name, default=None):
     if name in os.environ:
         return os.environ[name]
-    for raw in (ROOT / ".env").read_text(encoding="utf-8").splitlines():
+    config = Path(os.environ.get("ADSI_ENV_FILE", ROOT / ".env"))
+    for raw in config.read_text(encoding="utf-8").splitlines():
         key, _, value = raw.partition("=")
         if key == name:
             return value

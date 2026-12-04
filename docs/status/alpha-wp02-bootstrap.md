@@ -1,0 +1,9 @@
+# Alpha WP02: generated configuration and source bootstrap
+
+**Status: source bootstrap and restart verified; exact candidate digest and publication gates remain open.**
+
+The single `python deploy/bootstrap.py up` source path now selects a project/profile and isolated environment file, generates missing credentials, validates Compose, builds app/gateway/reference/standalone-terminal images and starts the app. The companion `view` action uses the same explicit project, environment and Compose files for actual SIP. The previous manual commands remain supported. The installer also defines separate approved release and unqualified candidate digest inputs, and hashes the Compose/DB initializer inputs; no release has been created.
+
+On Windows MSYS2 MINGW64 with Docker Desktop, a new isolated project had no environment file or database volume. One `bootstrap.py up` command with nonconflicting local ports created credentials, built source images, initialized PostgreSQL, applied migrations and reported healthy. No separate initialization command was used. The actual browser handset API dialled 6501 over SIP, displayed the InfoLine welcome, selected News, returned and exited. The project was stopped without deleting data and restarted through the same bootstrap command; the generated environment bytes and published route were unchanged. The browser SIP navigation passed again. The test controller stopped and the local handset port was no longer listening.
+
+The reusable `tests/live_bootstrap.py` verifies this path. Unit cases cover idempotent generated settings, profile/project separation, private address validation, source setup commands and approved/unqualified manifest separation. The full schema and actual digest publication qualification are separate from the source test. No existing shared lab was changed.

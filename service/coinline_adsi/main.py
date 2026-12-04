@@ -230,6 +230,8 @@ async def lifespan(app: FastAPI):
     try:
         if app.state.db:
             await app.state.db.pool.open(wait=True, timeout=5)
+            if not await app.state.db.ready():
+                raise RuntimeError("Database schema is unavailable or incompatible with this application.")
             refresh_task = asyncio.create_task(app.state.providers.refresh(lambda: app.state.db.setting("providers")))
         if origin:
             emu_delay = int(os.getenv("ADSI_EMU_ALERT_DELAY_MS", "1000")) / 1000 if os.getenv("ADSI_EMU_ENABLE") == "1" else 1.0
@@ -275,10 +277,17 @@ async def provider_error(request: Request, error: ProviderUnavailable):
 
 
 @app.get("/health")
-async def health():
-    gateway = app.state.gateway
-    ready = gateway is None or gateway.connected
+async def health(request: Request):
+    state = request.app.state
+    gateway, database = state.gateway, state.db
+    ready = (gateway is None or gateway.connected) and (database is None or await database.ready())
     return JSONResponse({"ready": ready}, status_code=200 if ready else 503)
+
+
+@app.get("/live")
+async def live():
+    # Process liveness is independent of the availability of external dependencies.
+    return {"alive": True}
 
 
 @app.websocket("/internal/media")

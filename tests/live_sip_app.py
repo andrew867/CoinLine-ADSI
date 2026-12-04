@@ -17,11 +17,14 @@ from live_api import DATA, lab_value
 class TerminalCall:
     def __init__(self, extension, synthetic_caller=None, resident_state=None):
         self.messages = queue.Queue()
+        self.started = threading.Event()
+        self.finished = threading.Event()
         self.trace = []
         self.name = "coinline-adsi-test-" + uuid4().hex[:12]
         self.process = subprocess.Popen(
             ["docker", "compose", "--profile", "verify", "run", "--name", self.name, "--rm", "-T",
-             "--no-deps", *(["-e", f"ADSI_EMULATOR_CALLER_ID={synthetic_caller}"] if synthetic_caller else []),
+             "--no-deps", "-e", "ADSI_EMULATOR_TEST_READY=1",
+             *(["-e", f"ADSI_EMULATOR_CALLER_ID={synthetic_caller}"] if synthetic_caller else []),
              *(["-e", f"ADSI_FDM_STATE_FILE={resident_state}"] if resident_state else []),
              "terminal-emu", "gateway", *(["launch"] if resident_state else ["interactive", extension])],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
@@ -32,11 +35,23 @@ class TerminalCall:
         for line in self.process.stdout:
             if line.lstrip().startswith("{"):
                 message = json.loads(line)
+                if message.get("event") == "call_start":
+                    self.started.set()
+                    continue
                 self.trace.append(message)
                 self.messages.put(message)
+        self.finished.set()
         self.messages.put({})
 
     def display(self, expected, timeout=12, *, lines=None):
+        startup_deadline = time.monotonic() + 60
+        while not self.started.wait(.2):
+            if self.finished.is_set():
+                raise AssertionError("SIP terminal exited before starting the call.")
+            if time.monotonic() >= startup_deadline:
+                raise AssertionError("SIP terminal did not start within the container startup bound.")
+        # Keep the original display and on-wire deadlines, beginning after the
+        # terminal has finished its container and SIP endpoint initialization.
         until = time.monotonic() + timeout
         while True:
             try:

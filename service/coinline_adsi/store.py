@@ -1,6 +1,7 @@
 """Transactional application revisions, routes and operator configuration."""
 
 import asyncio
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -19,6 +20,7 @@ SERVICES_REVISION = UUID("d24a5017-450a-4c92-b477-87b1403ce424")
 SCREENPHONE_REVISION = UUID("f70ddf97-4a0d-4a05-a1f6-f67753dca52e")
 TRAVEL_REVISION = UUID("b13565a6-63a1-4cc6-94e8-943354cce258")
 HERE = Path(__file__).resolve().parent
+READINESS_TIMEOUT = 1.5
 
 
 class StoreError(RuntimeError):
@@ -37,12 +39,39 @@ def connection_string():
     )
 
 
+def migration_inventory() -> dict[str, str]:
+    files = sorted((HERE / "migrations").glob("*.sql"))
+    if not files:
+        raise RuntimeError("Application has no schema migrations.")
+    return {path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in files}
+
+
+def migration_plan(applied: dict[str, str], expected: dict[str, str]) -> list[str]:
+    """Only an exact, ordered prefix of this migration history may be upgraded."""
+    names = list(expected)
+    if set(applied) != set(names[:len(applied)]) or any(expected.get(name) != digest for name, digest in applied.items()):
+        raise RuntimeError("Database migration history is incompatible with this application; use a compatible backup/version.")
+    return names[len(applied):]
+
+
 async def migrate():
     async with await psycopg.AsyncConnection.connect(connection_string()) as connection:
         async with connection.transaction():
             await connection.execute("SELECT pg_advisory_xact_lock(728143082)")
-            for migration in sorted((HERE / "migrations").glob("*.sql")):
-                await connection.execute(migration.read_text(encoding="utf-8"))
+            await connection.execute("""
+                CREATE TABLE IF NOT EXISTS schema_migrations (
+                    name text PRIMARY KEY,
+                    sha256 text NOT NULL CHECK (sha256 ~ '^[0-9a-f]{64}$'),
+                    applied_at timestamptz NOT NULL DEFAULT now()
+                )
+            """)
+            expected = migration_inventory()
+            applied = dict(await (await connection.execute("SELECT name,sha256 FROM schema_migrations ORDER BY name")).fetchall())
+            # Legacy databases have no ledger; the original migration files are
+            # additive/idempotent, so record them only after their successful replay.
+            for name in migration_plan(applied, expected):
+                await connection.execute((HERE / "migrations" / name).read_text(encoding="utf-8"))
+                await connection.execute("INSERT INTO schema_migrations(name,sha256) VALUES (%s,%s)", (name, expected[name]))
             graph = Jsonb(json.loads((HERE / "infoline-travel.json").read_text(encoding="utf-8")))
             seeded = await connection.execute(
                 "INSERT INTO applications(id, name, draft) VALUES (%s, %s, %s) "
@@ -71,8 +100,26 @@ async def migrate():
 
 class Store:
     def __init__(self):
+        self._dsn = connection_string()
+        self._expected_migrations = migration_inventory()
         self.pool = AsyncConnectionPool(
-            connection_string(), min_size=1, max_size=8, open=False, kwargs={"row_factory": dict_row})
+            self._dsn, min_size=1, max_size=8, open=False, kwargs={"row_factory": dict_row},
+            # PostgreSQL can restart while the TCP connection is still pooled.
+            # Verify on checkout so the first post-recovery request cannot use a dead socket.
+            check=AsyncConnectionPool.check_connection)
+
+    async def ready(self) -> bool:
+        """Probe the configured database without waiting behind busy application queries."""
+        try:
+            # Bound the whole operation below the Compose HTTP probe deadline.
+            # A fresh connection cannot mistake an idle pooled socket for a live database.
+            async with asyncio.timeout(READINESS_TIMEOUT):
+                async with await psycopg.AsyncConnection.connect(self._dsn, autocommit=True) as connection:
+                    await connection.execute("SELECT 1 FROM routes LIMIT 0")
+                    rows = await (await connection.execute("SELECT name,sha256 FROM schema_migrations ORDER BY name")).fetchall()
+                    return dict(rows) == self._expected_migrations
+        except (psycopg.Error, OSError, TimeoutError):
+            return False
 
     async def _one(self, sql, parameters=()):
         async with self.pool.connection() as connection:

@@ -1,6 +1,17 @@
 # Run the CoinLine ADSI lab
 
-Use Docker with Compose and Python 3.11 or later. On Windows run the commands from MSYS2 MINGW64 and make the Docker and Python executables available on its path. The first build compiles Asterisk 22.12.0 and the standalone SIP handset from source and takes a long time.
+Use Docker with Compose 2.24.4 or later and Python 3.11 or later. On Windows run the commands from MSYS2 MINGW64 and make the Docker and Python executables available on its path. The first build compiles Asterisk 22.12.0 and the standalone SIP handset from source and takes a long time.
+
+The one-command source bootstrap creates the ignored environment file, verifies the Compose configuration, builds the images and waits for a healthy app/gateway. It does not rotate existing credentials or reset volumes.
+
+```sh
+python deploy/bootstrap.py up
+python deploy/bootstrap.py view
+```
+
+Run `view` in a separate shell. The default project uses `.env`; other named projects use a separate `.env.<project>`. For example, `python deploy/bootstrap.py up --project adsi-local --web-port 8082 --sip-port 5068` uses a different project, DB volume and source image tags. Repeat the same arguments with `view`. The `native`, `emu` and `co-lan` source profiles select their corresponding overlay. The no-auth emulator transport remains loopback-only; the LAN profile requires explicit `--bind` and `--peer` private IPv4 settings. The bootstrap does not enable live provider or banking modes. `config` checks the selected Compose configuration without printing environment values. Existing settings are preserved; choose a new environment file if changing the initial project or port selection.
+
+The manual source-build commands below remain useful for protocol and CI testing.
 
 ```sh
 python deploy/init_lab.py
@@ -71,8 +82,8 @@ An OIDC-enabled console uses `ADSI_OIDC_OPERATOR_SUBJECTS` as a JSON map of prov
 
 ## Recovery and GitHub
 
-Use `bash deploy/backup.sh <new-backup.age> <recipient>` with an installed `age` CLI. Run `bash deploy/restore-check.sh <backup.age> <identity-file>` to restore into a newly created verification database. Protect the database backup and the private enrollment encryption key independently.
+Use the [alpha recovery procedure](alpha-recovery.md) for a consistent encrypted snapshot of the standard laboratory and a fresh-volume restore, including configuration, provider quotas and resident state. Protect its recovery key separately. The older `backup.sh` and `restore-check.sh` commands cover PostgreSQL only and do not establish complete application recovery.
 
-Run `bash tests/rehearse-promotion.sh` with a Docker Engine using the containerd image store and the lab images already built. The rehearsal creates a separate Compose project and database. It promotes local images by digest, induces a failed SIP canary, restores the earlier digest pair and checks another real call.
+Run `python tests/live_recovery.py --candidate <candidate.json> --project <idle-synthetic-project> --env-file <project-env> --output <new-ignored-directory> --browser` for the isolated recovery and failed-canary rehearsal. It uses the selected immutable image set, restores into unused volumes, checks an actual call and browser, and verifies recovery after invalid configuration and a deliberately failing image. Automated shared-environment promotion remains held pending the release decision.
 
 The workflows in `.github/workflows/` verify changes, build release images with SBOM and provenance, and qualify those exact digests in the lab. The release workflow attaches the qualified digest pair to the GitHub release. Promotion selects that release and expects a dedicated Linux deployment runner with Docker, GitHub CLI, jq, a provisioned lab smoke client and environment protection. See [delivery requirements](operations.md).

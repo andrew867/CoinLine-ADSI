@@ -20,11 +20,11 @@ import uuid
 if __package__:
     from .alpha_manifest import COMPOSE_FILES, PROFILES, sha256
     from .init_lab import ROOT
-    from .provenance import collect as collect_provenance
+    from .provenance import collect as collect_provenance, EvidenceRefusal
 else:
     from alpha_manifest import COMPOSE_FILES, PROFILES, sha256
     from init_lab import ROOT
-    from provenance import collect as collect_provenance
+    from provenance import collect as collect_provenance, EvidenceRefusal
 
 
 BUILD = {
@@ -47,11 +47,23 @@ def command(*argv, capture=False, timeout=None, env=None):
     return subprocess.run(argv, cwd=ROOT, check=True, text=True, capture_output=capture, timeout=timeout, env=env)
 
 
-def require_clean_source(revision):
-    actual = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True, timeout=10).strip()
-    changed = subprocess.check_output(['git', 'status', '--porcelain'], cwd=ROOT, timeout=10).strip()
+def require_clean_source(revision, directory=None, include_ignored=False):
+    directory = directory or ROOT
+    actual = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=directory, text=True, timeout=10).strip()
+    status = ['git', 'status', '--porcelain', *(['--ignored'] if include_ignored else [])]
+    changed = subprocess.check_output(status, cwd=directory, timeout=10).strip()
     if actual != revision or changed:
-        raise ValueError('Build source checkout changed or is dirty.')
+        raise EvidenceRefusal('Build source checkout changed or is dirty.', 'build_source_changed',
+                              {'revision_matches':actual == revision, 'checkout_changed':bool(changed)})
+
+
+def prepare_build_context(directory, revision):
+    context = directory / 'source-context'
+    if context.exists():
+        raise ValueError('Choose a fresh build context; existing source and outputs are retained.')
+    command('git', 'worktree', 'add', '--detach', str(context.resolve()), revision, timeout=60)
+    require_clean_source(revision, context, include_ignored=True)
+    return context.resolve()
 
 
 def repository_digest(tag: str, metadata: Path) -> str:
@@ -77,10 +89,11 @@ def push_build(builder, tag, dockerfile, revision, metadata, *, target=None, bui
         build.extend(('--target', target))
     for value in build_args:
         build.extend(('--build-arg', value))
-    require_clean_source(revision)
-    command(*build, context, timeout=BUILD_TIMEOUT_SECONDS,
+    context = Path(context).resolve()
+    require_clean_source(revision, context, include_ignored=True)
+    command(*build, str(context), timeout=BUILD_TIMEOUT_SECONDS,
             env={**os.environ, 'BUILDX_GIT_CHECK_DIRTY': '1', 'BUILDX_GIT_INFO': '1'})
-    require_clean_source(revision)
+    require_clean_source(revision, context, include_ignored=True)
     return repository_digest(tag, metadata)
 
 
@@ -97,7 +110,7 @@ def candidate_builder(directory, registry):
         pending.write_text(json.dumps(report, indent=2) + '\n', encoding='utf-8')
         pending.replace(report_path)
         public = {key: report[key] for key in
-                  ('image', 'builds_completed', 'limits', 'cleanup', 'error_type', 'cleanup_error_type') if key in report}
+                  ('image', 'builds_completed', 'limits', 'cleanup', 'error_type', 'cleanup_error_type', 'refusal') if key in report}
         public_path = directory / 'builder-public-report.json'
         pending_public = public_path.with_suffix('.partial.json')
         pending_public.write_text(json.dumps(public, indent=2) + '\n', encoding='utf-8')
@@ -141,6 +154,10 @@ def candidate_builder(directory, registry):
     except BaseException as error:
         failure = error
         report['error_type'] = type(error).__name__
+        report['refusal'] = {'code':getattr(error,'code','unclassified'),
+                             'component':getattr(error,'producer_component',None),
+                             'phase':getattr(error,'producer_phase',None),
+                             'evidence':getattr(error,'diagnostic',{})}
         raise
     finally:
         cleanup_error = None
@@ -196,9 +213,12 @@ def raw_manifest(ref: str) -> dict:
 def record(ref: str, revision: str, component: str, directory: Path) -> dict:
     info = json.loads(command("docker", "image", "inspect", "--format", "{{json .}}", ref, capture=True).stdout)
     if f"{info['Os']}/{info['Architecture']}" != PLATFORM:
-        raise ValueError("Image does not match the candidate platform.")
+        raise EvidenceRefusal("Image does not match the candidate platform.", 'runtime_platform_mismatch')
     if (info["Config"].get("Labels") or {}).get("org.opencontainers.image.revision") != revision:
-        raise ValueError("Image revision label differs from the candidate source commit.")
+        observed = (info['Config'].get('Labels') or {}).get('org.opencontainers.image.revision')
+        safe = observed if isinstance(observed,str) and re.fullmatch(r'[0-9a-f]{40}(?:-dirty)?',observed) else None
+        raise EvidenceRefusal("Image revision label differs from the candidate source commit.", 'runtime_revision_mismatch',
+                              {'expected_revision':revision,'observed_revision':safe})
     repository, digest = ref.split("@", 1)
     manifest = raw_manifest(ref)
     if "manifests" in manifest:
@@ -270,27 +290,40 @@ def main():
     components = {}
     inventories = {}
     with candidate_builder(args.output.parent, args.registry) as builder:
+        context = prepare_build_context(args.output.parent, commit)
         for component in BUILD:
             if component not in needed:
                 continue
             dockerfile, target, build_args = BUILD[component]
             tag = f"{args.registry}/{component.replace('_', '-')}:{commit[:12]}"
             metadata = args.output.parent / (component + '.build-metadata.json')
-            ref = push_build(builder, tag, dockerfile, commit, metadata, target=target, build_args=build_args)
-            command('docker', 'pull', ref)
-            components[component] = record(ref, commit, component, args.output.parent)
-            record_provenance(components[component], args.output.parent, component)
-            inventories[component] = inventory(ref, component, args.output.parent)
+            phase = 'export'
+            try:
+                ref = push_build(builder, tag, context / dockerfile, commit, metadata,
+                                 target=target, build_args=build_args, context=context)
+                phase = 'pull'
+                command('docker', 'pull', ref)
+                phase = 'runtime_identity'
+                components[component] = record(ref, commit, component, args.output.parent)
+                phase = 'provenance'
+                record_provenance(components[component], args.output.parent, component)
+                phase = 'inventory'
+                inventories[component] = inventory(ref, component, args.output.parent)
+            except (ValueError, OSError, subprocess.SubprocessError) as error:
+                error.producer_component = component
+                error.producer_phase = phase
+                raise
             print(f"Recorded candidate component {component}.", flush=True)
 
-    migration_files = sorted((ROOT / "service/coinline_adsi/migrations").glob("*.sql"))
+    require_clean_source(commit, context, include_ignored=True)
+    migration_files = sorted((context / "service/coinline_adsi/migrations").glob("*.sql"))
     schema_identity = hashlib.sha256("\n".join(f"{path.name}:{sha256(path)}" for path in migration_files).encode()).hexdigest()
     candidate = {"candidate_version": 1, "candidate_only": True, "source_commit": commit,
                  "created_utc": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
                  "profiles": sorted(set(args.profiles)), "components": components, "runtime_inventory": inventories,
                  "source_bundle": {"name": source.name, "sha256": sha256(source)},
-                 "shadybank_contract": json.loads((ROOT / "deploy/shadybank-contract.json").read_text(encoding="utf-8")),
-                 "compose": {"files": {name: sha256(ROOT / name) for name in sorted(COMPOSE_FILES)},
+                 "shadybank_contract": json.loads((context / "deploy/shadybank-contract.json").read_text(encoding="utf-8")),
+                 "compose": {"files": {name: sha256(context / name) for name in sorted(COMPOSE_FILES)},
                              "compose_minimum": "2.24.4", "python_minimum": "3.11",
                              "schema_version": f"sha256:{schema_identity}", "graph_version": 1}}
     with args.output.open("x", encoding="utf-8", newline="\n") as output:

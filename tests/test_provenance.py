@@ -1,11 +1,13 @@
 """Source-linkage checks using an actual tiny BuildKit SLSA v1 statement."""
 import copy
+from contextlib import nullcontext
 import hashlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
 import tempfile
 import subprocess
+import sys
 import threading
 from types import SimpleNamespace
 import unittest
@@ -39,8 +41,21 @@ class ProvenanceTests(unittest.TestCase):
         value = copy.deepcopy(self.statement)
         value['predicate']['runDetails']['metadata']['buildkit_metadata']['vcs']['source'] = 'https://example.invalid/foreign'
         value['predicate']['buildDefinition']['externalParameters']['request']['root']['request']['args']['vcs:source'] = 'https://example.invalid/foreign'
-        with self.assertRaisesRegex(ValueError, 'repository'):
+        with self.assertRaisesRegex(ValueError, 'repository') as failure:
             provenance.verify_statement(value, PLATFORM_DIGEST, REVISION, FIXTURE_REPOSITORY)
+        self.assertEqual(failure.exception.code, 'source_repository_mismatch')
+        self.assertFalse(failure.exception.diagnostic['metadata_repository_matches_expected'])
+        self.assertNotIn('example.invalid',json.dumps(failure.exception.diagnostic))
+
+    def test_refusal_diagnostics_do_not_expose_source_credentials_or_invalid_revisions(self):
+        secret = 'https://credential-value@example.invalid/private'
+        diagnostic = provenance.source_observation({'source':secret,'revision':'sensitive-value'},
+            {'vcs:source':secret,'vcs:revision':REVISION+'-dirty'},REVISION,provenance.SOURCE_REPOSITORY)
+        self.assertTrue(diagnostic['repository_records_consistent'])
+        self.assertIsNone(diagnostic['metadata_revision'])
+        self.assertEqual(diagnostic['request_revision'],REVISION+'-dirty')
+        self.assertNotIn('credential-value',json.dumps(diagnostic))
+        self.assertNotIn('sensitive-value',json.dumps(diagnostic))
 
     def test_buildx_dirty_revision_suffix_is_refused(self):
         value = copy.deepcopy(self.statement)
@@ -106,12 +121,96 @@ class ProvenanceTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError,'checkout changed'):
                     build_candidate.require_clean_source('0'*40)
 
+    def test_build_context_excludes_ignored_outputs_without_deleting_them(self):
+        with tempfile.TemporaryDirectory() as folder:
+            directory=Path(folder)
+            def git(*args):
+                return subprocess.check_output(['git',*args],cwd=directory,stderr=subprocess.DEVNULL,timeout=10)
+            git('init','--initial-branch=fixture')
+            (directory/'.gitignore').write_text('/build/\n')
+            (directory/'Dockerfile').write_text('FROM scratch\n')
+            git('add','.gitignore','Dockerfile')
+            git('-c','user.name=Fixture','-c','user.email=fixture@example.invalid','commit','-m','Fixture source')
+            revision=git('rev-parse','HEAD').decode().strip()
+            output=directory/'build'/'candidate'
+            output.mkdir(parents=True)
+            retained=output/'retained.json'
+            retained.write_text('original evidence')
+            self.assertEqual(git('status','--porcelain').strip(),b'')
+            self.assertTrue(git('status','--porcelain','--ignored').strip())
+            with patch.object(build_candidate,'ROOT',directory):
+                with self.assertRaisesRegex(ValueError,'dirty'):
+                    build_candidate.require_clean_source(revision,include_ignored=True)
+                context=build_candidate.prepare_build_context(output,revision)
+                build_candidate.require_clean_source(revision,context,include_ignored=True)
+                self.assertEqual((context/'Dockerfile').read_text(),'FROM scratch\n')
+                self.assertFalse((context/'build').exists())
+                self.assertEqual(retained.read_text(),'original evidence')
+                with self.assertRaisesRegex(ValueError,'retained'):
+                    build_candidate.prepare_build_context(output,revision)
+
     def test_direct_export_refuses_public_destination_before_any_docker_command(self):
         with patch.object(build_candidate, 'command') as command:
             with self.assertRaisesRegex(ValueError, 'loopback registry'):
                 build_candidate.push_build('fixture', 'ghcr.io/example/fixture:test', 'Dockerfile',
                                            REVISION, Path('metadata.json'))
         command.assert_not_called()
+
+    def test_producer_uses_committed_context_for_builds_and_manifest_inputs(self):
+        with tempfile.TemporaryDirectory() as folder:
+            directory=Path(folder)
+            def git(*args):
+                return subprocess.check_output(['git',*args],cwd=directory,stderr=subprocess.DEVNULL,timeout=10)
+            git('init','--initial-branch=fixture')
+            git('config','core.autocrlf','false')
+            tracked={'.gitignore':'/build/\n', 'Dockerfile':'FROM scratch\n',
+                     'compose.yaml':'services: {}\n', 'deploy/shadybank-contract.json':'{"fixture":true}\n',
+                     'service/coinline_adsi/migrations/001.sql':'SELECT 1;\n'}
+            for name,value in tracked.items():
+                path=directory/name
+                path.parent.mkdir(parents=True,exist_ok=True)
+                path.write_bytes(value.encode())
+            git('add','.')
+            git('-c','user.name=Fixture','-c','user.email=fixture@example.invalid','commit','-m','Fixture source')
+            revision=git('rev-parse','HEAD').decode().strip()
+            output=directory/'build'/'candidate'
+            output.mkdir(parents=True)
+            (output/'retained.json').write_text('original evidence')
+            def exported(builder,tag,dockerfile,commit,metadata,**options):
+                context=options['context']
+                self.assertEqual(commit,revision)
+                self.assertEqual(Path(dockerfile),context/'Dockerfile')
+                build_candidate.require_clean_source(revision,context,include_ignored=True)
+                self.assertEqual((context/'Dockerfile').read_text(),tracked['Dockerfile'])
+                (directory/'compose.yaml').write_text('changed caller input\n')
+                (directory/'deploy/shadybank-contract.json').write_text('{"changed":true}\n')
+                (directory/'service/coinline_adsi/migrations/001.sql').write_text('SELECT 2;\n')
+                return '127.0.0.1:5000/fixture@'+PLATFORM_DIGEST
+            original_command=build_candidate.command
+            def command(*args,**options):
+                if args[:2]==('docker','pull'):
+                    return SimpleNamespace(stdout='')
+                return original_command(*args,**options)
+            with patch.object(build_candidate,'ROOT',directory), \
+                    patch.object(build_candidate,'BUILD',{'app':('Dockerfile',None,())}), \
+                    patch.object(build_candidate,'COMPOSE_FILES',{'compose.yaml'}), \
+                    patch.object(build_candidate,'candidate_builder',return_value=nullcontext('fixture-builder')), \
+                    patch.object(build_candidate,'command',side_effect=command), \
+                    patch.object(build_candidate,'push_build',side_effect=exported), \
+                    patch.object(build_candidate,'record',return_value={'revision':revision}), \
+                    patch.object(build_candidate,'record_provenance'), \
+                    patch.object(build_candidate,'inventory',return_value=[]), \
+                    patch.object(sys,'argv',['build_candidate','--registry','127.0.0.1:5000/fixture',
+                                            '--output',str(output/'candidate.json')]):
+                build_candidate.main()
+            candidate=json.loads((output/'candidate.json').read_text())
+            self.assertEqual(candidate['source_commit'],revision)
+            self.assertEqual(candidate['shadybank_contract'],{'fixture':True})
+            self.assertEqual(candidate['compose']['files']['compose.yaml'],
+                             hashlib.sha256(tracked['compose.yaml'].encode()).hexdigest())
+            migration='001.sql:'+hashlib.sha256(tracked['service/coinline_adsi/migrations/001.sql'].encode()).hexdigest()
+            self.assertEqual(candidate['compose']['schema_version'],'sha256:'+hashlib.sha256(migration.encode()).hexdigest())
+            self.assertEqual((output/'retained.json').read_text(),'original evidence')
 
     def test_export_metadata_is_root_identity_not_local_store_id(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -177,6 +276,40 @@ class ProvenanceTests(unittest.TestCase):
             self.assertNotIn('builder', public)
             self.assertNotIn('name', public)
             self.assertNotIn('owner', public)
+
+    def test_public_builder_receipt_keeps_safe_refusal_and_actual_cleanup(self):
+        with tempfile.TemporaryDirectory() as folder:
+            directory=Path(folder)
+            def command(*args, **options):
+                if args[:3]==('docker','inspect','--format'):
+                    if args[3]=='{{json .State}}':
+                        return SimpleNamespace(stdout=json.dumps({'Running':False,'ExitCode':1,'OOMKilled':False,'FinishedAt':'observed'}))
+                    return SimpleNamespace(stdout=json.dumps({'NanoCpus':1500000000,'Memory':2147483648,'MemorySwap':2147483648,
+                        'NetworkMode':'host','LogConfig':{'Type':'json-file','Config':{'max-size':'1m','max-file':'2'}}}))
+                return SimpleNamespace(stdout='private-node-details')
+            def process(args, **options):
+                if args[:3]==['docker','container','inspect']:
+                    return SimpleNamespace(returncode=1,stdout='')
+                if args[:2]==['docker','inspect']:
+                    owner=json.loads((directory/'builder-report.json').read_text())['owner']
+                    return SimpleNamespace(returncode=0,stdout=json.dumps([{'Id':'owned-id',
+                        'Config':{'Labels':{'coinline.candidate.owner':owner}},'State':{'Running':True}}]))
+                return SimpleNamespace(returncode=0,stdout='workers')
+            error=provenance.EvidenceRefusal('private error text','source_revision_mismatch',{'metadata_revision_dirty':True})
+            error.producer_component='app'
+            error.producer_phase='provenance'
+            with patch.object(build_candidate,'command',side_effect=command), \
+                    patch.object(build_candidate.subprocess,'run',side_effect=process):
+                with self.assertRaises(provenance.EvidenceRefusal):
+                    with build_candidate.candidate_builder(directory,'127.0.0.1:5000/fixture'):
+                        raise error
+            public=json.loads((directory/'builder-public-report.json').read_text())
+            self.assertEqual(public['refusal'],{'code':'source_revision_mismatch','component':'app','phase':'provenance',
+                                               'evidence':{'metadata_revision_dirty':True}})
+            self.assertFalse(public['cleanup']['Running'])
+            self.assertEqual(public['cleanup']['ExitCode'],1)
+            self.assertNotIn('private error text',json.dumps(public))
+            self.assertNotIn('private-node-details',json.dumps(public))
 
 
 class RegistryCollectionTests(unittest.TestCase):

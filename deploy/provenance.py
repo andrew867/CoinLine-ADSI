@@ -13,6 +13,29 @@ PREDICATE = 'https://slsa.dev/provenance/v1'
 SOURCE_REPOSITORY = 'https://github.com/andrew867/CoinLine-ADSI'
 
 
+class EvidenceRefusal(ValueError):
+    def __init__(self, message, code, diagnostic=None):
+        super().__init__(message)
+        self.code = code
+        self.diagnostic = diagnostic or {}
+
+
+def source_observation(vcs, args, revision, repository):
+    vcs = vcs if isinstance(vcs, dict) else {}
+    args = args if isinstance(args, dict) else {}
+    def safe(value):
+        return value if isinstance(value, str) and re.fullmatch(r'[0-9a-f]{40}(?:-dirty)?', value) else None
+    source, requested = vcs.get('source'), args.get('vcs:source')
+    return {'expected_revision':safe(revision), 'metadata_revision':safe(vcs.get('revision')),
+            'request_revision':safe(args.get('vcs:revision')),
+            'metadata_revision_dirty':isinstance(vcs.get('revision'),str) and vcs['revision'].endswith('-dirty'),
+            'repository_records_consistent':isinstance(source,str) and source == requested,
+            'metadata_repository_matches_expected':isinstance(source,str) and isinstance(repository,str) and
+                source.removesuffix('.git') == repository.removesuffix('.git'),
+            'request_repository_matches_expected':isinstance(requested,str) and isinstance(repository,str) and
+                requested.removesuffix('.git') == repository.removesuffix('.git')}
+
+
 def blob(repository, digest):
     host, name = repository.split('/', 1)
     if not host.startswith('127.0.0.1:'):
@@ -49,17 +72,18 @@ def verify_statement(statement, target, revision, expected_repository=SOURCE_REP
         request = predicate['buildDefinition']['externalParameters']['request']
         root_args = request['root']['request']['args']
     except (KeyError, TypeError):
-        raise ValueError('Build provenance has no supported source revision evidence.') from None
+        raise EvidenceRefusal('Build provenance has no supported source revision evidence.', 'source_evidence_missing') from None
+    observation = source_observation(vcs, root_args, revision, expected_repository)
     if not isinstance(vcs, dict) or not isinstance(root_args, dict) or \
             re.fullmatch(r'[0-9a-f]{40}', str(revision)) is None or \
             vcs.get('revision') != revision or root_args.get('vcs:revision') != revision:
-        raise ValueError('Build provenance source revision differs from the candidate.')
+        raise EvidenceRefusal('Build provenance source revision differs from the candidate.', 'source_revision_mismatch', observation)
     if not isinstance(vcs.get('source'), str) or not vcs['source'] or \
             root_args.get('vcs:source') != vcs['source']:
-        raise ValueError('Build provenance source repository is missing or inconsistent.')
+        raise EvidenceRefusal('Build provenance source repository is missing or inconsistent.', 'source_repository_inconsistent', observation)
     if not isinstance(expected_repository, str) or \
             vcs['source'].removesuffix('.git') != expected_repository.removesuffix('.git'):
-        raise ValueError('Build provenance source repository differs from the expected repository.')
+        raise EvidenceRefusal('Build provenance source repository differs from the expected repository.', 'source_repository_mismatch', observation)
     return True
 
 

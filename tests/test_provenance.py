@@ -224,6 +224,26 @@ class ProvenanceTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'registry root digest'):
                 build_candidate.repository_digest('127.0.0.1:5000/fixture:test', metadata)
 
+    def test_hosted_upload_selects_actual_producer_provenance_files(self):
+        workflow=(ROOT/'.github/workflows/alpha-candidate.yml').read_text()
+        upload=workflow.split('name: Record candidate evidence only',1)[1]
+        patterns=[line.strip() for line in upload.split('path: |',1)[1].split('if-no-files-found:',1)[0].splitlines()
+                  if line.strip()]
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder)
+            output=root/'build/candidate'
+            output.mkdir(parents=True)
+            expected=set()
+            with patch.object(build_candidate,'collect_provenance',return_value=[self.statement]):
+                for role in ('app','gateway','postgres','reference','terminal'):
+                    build_candidate.record_provenance({},output,role)
+                    expected.add((output/(role+'.build-provenance.json')).resolve())
+            private=output/'builder-report.json'
+            private.write_text('{"private":"node details"}')
+            selected={path.resolve() for pattern in patterns for path in root.glob(pattern) if path.is_file()}
+            self.assertEqual(expected,selected)
+            self.assertNotIn(private.resolve(),selected)
+
     def test_push_command_requires_direct_export_and_explicit_supported_provenance(self):
         with tempfile.TemporaryDirectory() as directory:
             metadata = Path(directory) / 'metadata.json'

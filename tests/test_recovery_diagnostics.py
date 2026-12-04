@@ -76,14 +76,34 @@ class RecoveryDiagnosticTests(unittest.TestCase):
     def test_inspection_omits_environment_and_raw_error(self, run):
         row = {'name': '/synthetic-restored-app', 'image': 'example/app@sha256:123', 'project': 'synthetic-restored',
                'state': dict(Status='running', Running=True, ExitCode=0, OOMKilled=False,
-                             StartedAt='start', FinishedAt='finish', Error='private-error'),
+                             StartedAt='start', FinishedAt='finish', Error='private-error',
+                             Health={'Status':'unhealthy','FailingStreak':2,
+                                     'Log':[{'Output':'private-health-command-output'}]}),
                'Env': ['PASSWORD=private-value']}
         run.return_value = SimpleNamespace(returncode=0, stdout=json.dumps(row).encode())
         value = container_states(['immutable-id'])
         self.assertTrue(value['containers'][0]['state']['Running'])
+        self.assertEqual(value['containers'][0]['health'],
+                         {'configured':True,'status':'unhealthy','failing_streak':2})
         self.assertNotIn('private', json.dumps(value))
         self.assertEqual(run.call_args.kwargs['timeout'], 5)
         self.assertEqual(run.call_args.args[0][-1], 'immutable-id')
+
+    @patch('live_sip_app.subprocess.run')
+    def test_health_summary_distinguishes_absent_and_malformed_without_raw_output(self, run):
+        row={'name':'/synthetic-restored-db','image':'example/db@sha256:123','project':'synthetic-restored',
+             'state':dict(Status='running',Running=True,ExitCode=0,OOMKilled=False,StartedAt='start',FinishedAt='finish')}
+        run.return_value=SimpleNamespace(returncode=0,stdout=json.dumps(row).encode())
+        self.assertEqual(container_states(['immutable-id'])['containers'][0]['health'],{'configured':False})
+        for health in ({'Status':'private-status','FailingStreak':0},
+                       {'Status':'healthy','FailingStreak':True},'private-health-output'):
+            with self.subTest(health=health):
+                row['state']['Health']=health
+                run.return_value=SimpleNamespace(returncode=0,stdout=json.dumps(row).encode())
+                value=container_states(['immutable-id'])
+                self.assertEqual(value['containers'][0]['health'],
+                                 {'configured':True,'capture_error':'invalid_health_state'})
+                self.assertNotIn('private',json.dumps(value))
 
     @patch('live_sip_app.subprocess.run')
     def test_actual_compose_resolution_records_image_and_project_only(self, run):

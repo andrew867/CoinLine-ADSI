@@ -79,7 +79,7 @@ jobs:
           path: |
             build/candidate/candidate.json
             build/candidate/builder-public-report.json
-            build/candidate/*.provenance.json
+            build/candidate/*.build-provenance.json
             build/candidate/*.modules.txt
             build/candidate/*.packages.txt
             build/candidate/*.python.txt

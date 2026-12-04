@@ -65,7 +65,16 @@ def container_states(identifiers):
         for line in result.stdout.splitlines():
             value = json.loads(line)
             state = value["state"]
+            health = state.get("Health")
+            health_summary = {"configured": False}
+            if health is not None:
+                health_summary = {"configured": True, "capture_error": "invalid_health_state"}
+                if isinstance(health, dict) and health.get("Status") in ("starting", "healthy", "unhealthy") and \
+                        type(health.get("FailingStreak")) is int and health["FailingStreak"] >= 0:
+                    health_summary = {"configured": True, "status": health["Status"],
+                                      "failing_streak": health["FailingStreak"]}
             rows.append({"name": value["name"], "image": value["image"], "project": value["project"],
+                         "health": health_summary,
                          "state": {key: state[key] for key in
                                    ("Status", "Running", "ExitCode", "OOMKilled", "StartedAt", "FinishedAt")}})
         return {"containers": rows}

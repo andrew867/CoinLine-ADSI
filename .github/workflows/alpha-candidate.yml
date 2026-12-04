@@ -61,6 +61,10 @@ jobs:
           python deploy/source_integrity.py --candidate build/candidate/candidate.json --review build/candidate/distribution/review.json --output build/candidate/distribution/debian-source-integrity.json
           image=$(python -c 'import json; c=json.load(open("build/candidate/candidate.json"))["components"]["app"]; print(c["repository"]+"@"+c["digest"])')
           python deploy/python_sources.py --image "$image" --output build/candidate/distribution/python-source
+      - name: Qualify actual speech and display boundary
+        run: |
+          docker build -f deploy/krb5/Dockerfile --target tools -t coinline-speech-build-tools:qualification .
+          python tests/live_speech_x11.py --candidate build/candidate/candidate.json --review build/candidate/distribution/review.json --project coinline-adsi-ci-alpha --env-file build/candidate/.env.candidate --tools-image coinline-speech-build-tools:qualification --output build/candidate/speech-x11
       - name: Restore retained images in an independent empty environment
         run: |
           python deploy/oci_bundle.py export --candidate build/candidate/candidate.json --registry-container coinline-adsi-alpha-candidate-registry --output build/oci/layouts --archive build/oci/candidate.tar
@@ -74,6 +78,8 @@ jobs:
           name: coinline-unqualified-alpha
           path: |
             build/candidate/candidate.json
+            build/candidate/builder-public-report.json
+            build/candidate/*.build-provenance.json
             build/candidate/*.modules.txt
             build/candidate/*.packages.txt
             build/candidate/*.python.txt
@@ -81,11 +87,14 @@ jobs:
             build/candidate/source.tar.gz
             build/candidate/long-frame/vectors.json
             build/candidate/recovery/report.json
+            build/candidate/recovery/failure-diagnostics.json
             build/candidate/external-bank/report.json
             build/candidate/distribution/**
             build/candidate/verification.json
             build/candidate/kerberos-runtime.json
             build/candidate/view-lifecycle/report.json
+            build/candidate/speech-x11/public-report.json
+            build/candidate/logging/report.json
             build/candidate/paid-voice/public-report.json
             build/candidate/paid-voice/wire/public-report.json
             build/oci/rehearsal/report.json

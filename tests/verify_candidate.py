@@ -97,6 +97,8 @@ def main():
                    COMPOSE_FILE=str(ROOT / "compose.yaml"), PYTHONPATH=str(ROOT / "service"))
         step("reference_start", [*compose, "up", "-d", "--no-build", "--wait", "reference"])
         verify_services()
+        python("bounded_service_logging", "live_logging.py", "--image", images['ADSI_APP_IMAGE'],
+               "--project", args.project, "--output", str(candidate.parent / "logging"))
         python("kerberos_runtime", "check_kerberos_runtime.py", "--candidate", str(candidate),
                "--output", str(candidate.parent / "kerberos-runtime.json"), "--project", args.project)
         step("module_inventory", ["sh", "tests/check-modules.sh"])

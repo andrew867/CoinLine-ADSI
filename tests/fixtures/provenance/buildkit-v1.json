@@ -1,0 +1,76 @@
+[
+  {
+    "_type": "https://in-toto.io/Statement/v1",
+    "predicateType": "https://slsa.dev/provenance/v1",
+    "subject": [
+      {
+        "name": "pkg:docker/127.0.0.1:5000/fixture/provenance@controlled?platform=linux%2Famd64",
+        "digest": {
+          "sha256": "44a59b8e34e2b0e1977f43db4b94447ec8aa1ea55400c87b9556873347d7e260"
+        }
+      }
+    ],
+    "predicate": {
+      "buildDefinition": {
+        "buildType": "https://github.com/moby/buildkit/blob/master/docs/attestations/slsa-definitions.md",
+        "externalParameters": {
+          "configSource": {
+            "path": "Dockerfile"
+          },
+          "request": {
+            "frontend": "dockerfile.v0",
+            "locals": [
+              {
+                "name": "context"
+              },
+              {
+                "name": "dockerfile"
+              }
+            ],
+            "root": {
+              "configSource": {
+                "path": "Dockerfile"
+              },
+              "request": {
+                "args": {
+                  "vcs:localdir:context": ".",
+                  "vcs:localdir:dockerfile": ".",
+                  "vcs:revision": "d3646fa2ef128a1cdfa55e55e987a083756e2835",
+                  "vcs:source": "https://example.invalid/provenance-fixture"
+                }
+              }
+            },
+            "compatibilityVersion": 30
+          }
+        },
+        "internalParameters": {
+          "builderPlatform": "linux/amd64",
+          "dockerfileVersion": "1.29.0",
+          "targetPlatform": "linux/amd64"
+        }
+      },
+      "runDetails": {
+        "builder": {
+          "id": ""
+        },
+        "metadata": {
+          "invocationId": "cmba6h3joyxei3ebszcdgc005",
+          "startedOn": "2026-12-03T02:02:32.035565241Z",
+          "finishedOn": "2026-12-03T02:02:32.575870414Z",
+          "buildkit_metadata": {
+            "vcs": {
+              "localdir:context": ".",
+              "localdir:dockerfile": ".",
+              "revision": "d3646fa2ef128a1cdfa55e55e987a083756e2835",
+              "source": "https://example.invalid/provenance-fixture"
+            }
+          },
+          "buildkit_completeness": {
+            "request": true,
+            "resolvedDependencies": false
+          }
+        }
+      }
+    }
+  }
+]

@@ -129,6 +129,8 @@ The host port settings are `ADSI_SIP_PORT` (5060) and `ADSI_WEB_PORT` (8080). `A
 | `ADSI_SHADYBANK_INTERACTION_PROFILE` | `voice-between-screens` | ShadyBank media interaction profile |
 | `ADSI_PROVIDER_CACHE_DIR` | `/var/lib/coinline/providers` | Persistent public-provider cache |
 
+New service containers rotate Docker output at `10m` with three retained files. Older diagnostic output can be discarded; preserve needed acceptance evidence in a separate finite capture. The handset keeps its intentional `none` logger. See [bounded logging](docs/operations/logging.md).
+
 ## Troubleshooting
 
 - **Build still running:** the first Asterisk and handset builds compile native software. Allow them to finish. Check `docker compose ps -a` if startup fails and `docker compose logs --tail=100 app gateway` for the cause.

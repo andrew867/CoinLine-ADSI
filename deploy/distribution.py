@@ -5,12 +5,23 @@ approve redistribution or resolve corresponding-source requirements.
 """
 
 import argparse
-import hashlib
-import http.client
 import json
+import os
 from pathlib import Path
 import subprocess
 import tarfile
+
+
+def syft_environment():
+    return {**os.environ, 'SYFT_CHECK_FOR_APP_UPDATE': 'false',
+            'SYFT_FILE_METADATA_SELECTION': 'all', 'SYFT_FILE_METADATA_DIGESTS': 'sha1,sha256'}
+
+
+def collect_spdx(program, reference, output):
+    # Package file claims alone need not contain measured native file digests.
+    subprocess.run([str(program), 'scan', 'docker:' + reference, '-o', 'spdx-json=' + str(output)],
+                   env=syft_environment(), capture_output=True, check=True, timeout=600)
+    return json.loads(output.read_text(encoding='utf-8'))
 
 if __package__:
     from .alpha_manifest import sha256
@@ -18,12 +29,14 @@ if __package__:
     from .init_lab import ROOT
     from .runtime_presence import collect as runtime_presence
     from .kerberos_materials import collect as kerberos_materials
+    from .provenance import collect as collect_provenance, blob
 else:
     from alpha_manifest import sha256
     from build_candidate import raw_manifest
     from init_lab import ROOT
     from runtime_presence import collect as runtime_presence
     from kerberos_materials import collect as kerberos_materials
+    from provenance import collect as collect_provenance, blob
 
 
 DEBIAN_SOURCES = r'''
@@ -76,44 +89,8 @@ tar --null -T "$notice_paths" -czf -
 '''
 
 
-def blob(repository, digest):
-    host, name = repository.split("/", 1)
-    if not host.startswith("127.0.0.1:"):
-        raise ValueError("Provenance collector requires the private candidate registry.")
-    connection = http.client.HTTPConnection(host, timeout=30)
-    try:
-        connection.request("GET", f"/v2/{name}/blobs/{digest}")
-        response = connection.getresponse()
-        if response.status != 200:
-            raise ValueError("Candidate attestation blob unavailable.")
-        payload = response.read(16 * 1024 * 1024)
-    finally:
-        connection.close()
-    if "sha256:" + hashlib.sha256(payload).hexdigest() != digest:
-        raise ValueError("Candidate attestation blob hash differs.")
-    return payload
-
-
 def attestations(component):
-    ref = component["repository"] + "@" + component["digest"]
-    index = raw_manifest(ref)
-    statements = []
-    platforms = {item["digest"] for item in component["platforms"]}
-    for item in index.get("manifests", []):
-        if item.get("annotations", {}).get("vnd.docker.reference.type") != "attestation-manifest":
-            continue
-        target = item["annotations"].get("vnd.docker.reference.digest")
-        if target not in platforms:
-            raise ValueError("Attestation refers to an unexpected platform image.")
-        manifest = raw_manifest(component["repository"] + "@" + item["digest"])
-        for layer in manifest["layers"]:
-            if layer["mediaType"] != "application/vnd.in-toto+json":
-                continue
-            statement = json.loads(blob(component["repository"], layer["digest"]))
-            if not any("sha256:" + subject.get("digest", {}).get("sha256", "") == target for subject in statement.get("subject", [])):
-                raise ValueError("Provenance subject does not match the platform image.")
-            statements.append(statement)
-    return statements
+    return collect_provenance(component, raw_manifest)
 
 
 def main():
@@ -131,9 +108,11 @@ def main():
         if revision != candidate["source_commit"] or subprocess.check_output(["git", "status", "--porcelain"], cwd=ROOT, text=True).strip():
             raise ValueError("Build-source export requires the clean exact candidate source.")
     report = {"source_commit": candidate["source_commit"], "candidate_sha256": sha256(args.candidate),
-              "candidate_only": True, "distribution_approved": False, "components": {}, "tools": {}}
+              "candidate_only": True, "distribution_approved": False, "components": {}, "tools": {},
+              "syft_file_metadata": {"selection": "all", "digests": ["sha1", "sha256"]}}
     for name, program in (("syft", args.syft), ("trivy", args.trivy)):
-        result = subprocess.run([program, "version" if name == "syft" else "--version"], capture_output=True, text=True, check=True)
+        result = subprocess.run([program, "version" if name == "syft" else "--version"], capture_output=True,
+                                text=True, check=True, env=syft_environment() if name == 'syft' else None)
         report["tools"][name] = result.stdout.strip()
     try:
         for name, component in candidate["components"].items():
@@ -147,8 +126,7 @@ def main():
                 json.dump(runtime_presence(ref, candidate['source_commit']), target, indent=2)
             asset(presence)
             spdx = args.output / f"{name}.spdx.json"
-            subprocess.run([args.syft, "scan", "docker:" + ref, "-o", "spdx-json=" + str(spdx)], capture_output=True, check=True, timeout=600)
-            data = json.loads(spdx.read_text(encoding="utf-8"))
+            data = collect_spdx(args.syft, ref, spdx)
             if data.get("spdxVersion") != "SPDX-2.3" or not data.get("packages"):
                 raise ValueError("Incomplete image software bill of materials.")
             record["sbom_packages"] = len(data["packages"])

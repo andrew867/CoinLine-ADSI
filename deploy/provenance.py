@@ -10,6 +10,7 @@ import re
 
 
 PREDICATE = 'https://slsa.dev/provenance/v1'
+SOURCE_REPOSITORY = 'https://github.com/andrew867/CoinLine-ADSI'
 
 
 def blob(repository, digest):
@@ -22,15 +23,17 @@ def blob(repository, digest):
         response = connection.getresponse()
         if response.status != 200:
             raise ValueError('Candidate attestation blob unavailable.')
-        payload = response.read(16 * 1024 * 1024)
+        payload = response.read(16 * 1024 * 1024 + 1)
     finally:
         connection.close()
+    if len(payload) > 16 * 1024 * 1024:
+        raise ValueError('Candidate attestation blob exceeds its byte bound.')
     if 'sha256:' + hashlib.sha256(payload).hexdigest() != digest:
         raise ValueError('Candidate attestation blob hash differs.')
     return payload
 
 
-def verify_statement(statement, target, revision):
+def verify_statement(statement, target, revision, expected_repository=SOURCE_REPOSITORY):
     if not isinstance(statement, dict) or statement.get('predicateType') != PREDICATE:
         return False
     if statement.get('_type') != 'https://in-toto.io/Statement/v1':
@@ -54,28 +57,43 @@ def verify_statement(statement, target, revision):
     if not isinstance(vcs.get('source'), str) or not vcs['source'] or \
             root_args.get('vcs:source') != vcs['source']:
         raise ValueError('Build provenance source repository is missing or inconsistent.')
-    if vcs.get('dirty') not in (None, False, 'false'):
-        raise ValueError('Build provenance records a dirty source checkout.')
+    if not isinstance(expected_repository, str) or \
+            vcs['source'].removesuffix('.git') != expected_repository.removesuffix('.git'):
+        raise ValueError('Build provenance source repository differs from the expected repository.')
     return True
 
 
-def collect(component, raw_manifest):
+def collect(component, raw_manifest, expected_repository=SOURCE_REPOSITORY):
     index = raw_manifest(component['repository'] + '@' + component['digest'])
+    if not isinstance(index, dict) or not isinstance(index.get('manifests', []), list):
+        raise ValueError('Malformed build provenance index.')
     statements = []
     platforms = {item['digest'] for item in component['platforms']}
     covered = set()
     for item in index.get('manifests', []):
+        if not isinstance(item, dict) or not isinstance(item.get('annotations', {}), dict):
+            raise ValueError('Malformed build provenance descriptor.')
         if item.get('annotations', {}).get('vnd.docker.reference.type') != 'attestation-manifest':
             continue
         target = item['annotations'].get('vnd.docker.reference.digest')
         if target not in platforms:
             raise ValueError('Attestation refers to an unexpected platform image.')
+        if re.fullmatch(r'sha256:[0-9a-f]{64}', str(item.get('digest'))) is None:
+            raise ValueError('Malformed build provenance manifest digest.')
         manifest = raw_manifest(component['repository'] + '@' + item['digest'])
+        if not isinstance(manifest, dict) or not isinstance(manifest.get('layers'), list):
+            raise ValueError('Malformed build provenance manifest.')
         for layer in manifest['layers']:
+            if not isinstance(layer, dict):
+                raise ValueError('Malformed build provenance layer.')
+            if not isinstance(layer.get('mediaType'), str):
+                raise ValueError('Malformed build provenance layer media type.')
             if layer['mediaType'] != 'application/vnd.in-toto+json':
                 continue
+            if re.fullmatch(r'sha256:[0-9a-f]{64}', str(layer.get('digest'))) is None:
+                raise ValueError('Malformed build provenance blob digest.')
             statement = json.loads(blob(component['repository'], layer['digest']))
-            if verify_statement(statement, target, component.get('revision')):
+            if verify_statement(statement, target, component.get('revision'), expected_repository):
                 statements.append(statement)
                 covered.add(target)
     if statements and covered != platforms:

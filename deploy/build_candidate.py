@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 import hashlib
 import http.client
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -39,10 +40,18 @@ BUILD = {
 MODULE_COMPONENTS = {"gateway", "reference", "gateway_emu", "gateway_co_lan", "gateway_native"}
 PLATFORM = "linux/amd64"
 BUILDKIT = "moby/buildkit@sha256:baf6138eb8c37644800c7c913fba051e840ebb9ba13eaf92d92ef9a1712d0b4c"
+BUILD_TIMEOUT_SECONDS = 3600
 
 
-def command(*argv, capture=False, timeout=None):
-    return subprocess.run(argv, cwd=ROOT, check=True, text=True, capture_output=capture, timeout=timeout)
+def command(*argv, capture=False, timeout=None, env=None):
+    return subprocess.run(argv, cwd=ROOT, check=True, text=True, capture_output=capture, timeout=timeout, env=env)
+
+
+def require_clean_source(revision):
+    actual = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True, timeout=10).strip()
+    changed = subprocess.check_output(['git', 'status', '--porcelain'], cwd=ROOT, timeout=10).strip()
+    if actual != revision or changed:
+        raise ValueError('Build source checkout changed or is dirty.')
 
 
 def repository_digest(tag: str, metadata: Path) -> str:
@@ -68,7 +77,10 @@ def push_build(builder, tag, dockerfile, revision, metadata, *, target=None, bui
         build.extend(('--target', target))
     for value in build_args:
         build.extend(('--build-arg', value))
-    command(*build, context)
+    require_clean_source(revision)
+    command(*build, context, timeout=BUILD_TIMEOUT_SECONDS,
+            env={**os.environ, 'BUILDX_GIT_CHECK_DIRTY': '1', 'BUILDX_GIT_INFO': '1'})
+    require_clean_source(revision)
     return repository_digest(tag, metadata)
 
 
@@ -84,6 +96,12 @@ def candidate_builder(directory, registry):
         pending = report_path.with_suffix('.partial.json')
         pending.write_text(json.dumps(report, indent=2) + '\n', encoding='utf-8')
         pending.replace(report_path)
+        public = {key: report[key] for key in
+                  ('image', 'builds_completed', 'limits', 'cleanup', 'error_type', 'cleanup_error_type') if key in report}
+        public_path = directory / 'builder-public-report.json'
+        pending_public = public_path.with_suffix('.partial.json')
+        pending_public.write_text(json.dumps(public, indent=2) + '\n', encoding='utf-8')
+        pending_public.replace(public_path)
     save_report()
     attempted = False
     failure = None

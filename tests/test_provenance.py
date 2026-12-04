@@ -5,6 +5,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
 import tempfile
+import subprocess
 import threading
 from types import SimpleNamespace
 import unittest
@@ -16,6 +17,7 @@ from deploy import build_candidate, distribution, provenance
 ROOT = Path(__file__).resolve().parents[1]
 REVISION = 'd3646fa2ef128a1cdfa55e55e987a083756e2835'
 PLATFORM_DIGEST = 'sha256:44a59b8e34e2b0e1977f43db4b94447ec8aa1ea55400c87b9556873347d7e260'
+FIXTURE_REPOSITORY = 'https://example.invalid/provenance-fixture'
 
 
 class ProvenanceTests(unittest.TestCase):
@@ -23,7 +25,7 @@ class ProvenanceTests(unittest.TestCase):
         self.statement = json.loads((ROOT / 'tests/fixtures/provenance/buildkit-v1.json').read_text())[0]
 
     def test_actual_minimal_buildkit_statement_has_exact_source_and_subject(self):
-        self.assertTrue(provenance.verify_statement(self.statement, PLATFORM_DIGEST, REVISION))
+        self.assertTrue(provenance.verify_statement(self.statement, PLATFORM_DIGEST, REVISION, FIXTURE_REPOSITORY))
 
     def test_wrong_candidate_revision_reproduced_in_live_control_is_refused(self):
         with self.assertRaisesRegex(ValueError, 'source revision differs'):
@@ -32,6 +34,27 @@ class ProvenanceTests(unittest.TestCase):
     def test_wrong_subject_is_refused(self):
         with self.assertRaisesRegex(ValueError, 'subject does not match'):
             provenance.verify_statement(self.statement, 'sha256:' + '0' * 64, REVISION)
+
+    def test_consistent_foreign_repository_is_refused(self):
+        value = copy.deepcopy(self.statement)
+        value['predicate']['runDetails']['metadata']['buildkit_metadata']['vcs']['source'] = 'https://example.invalid/foreign'
+        value['predicate']['buildDefinition']['externalParameters']['request']['root']['request']['args']['vcs:source'] = 'https://example.invalid/foreign'
+        with self.assertRaisesRegex(ValueError, 'repository'):
+            provenance.verify_statement(value, PLATFORM_DIGEST, REVISION, FIXTURE_REPOSITORY)
+
+    def test_buildx_dirty_revision_suffix_is_refused(self):
+        value = copy.deepcopy(self.statement)
+        value['predicate']['runDetails']['metadata']['buildkit_metadata']['vcs']['revision'] += '-dirty'
+        value['predicate']['buildDefinition']['externalParameters']['request']['root']['request']['args']['vcs:revision'] += '-dirty'
+        with self.assertRaisesRegex(ValueError, 'source revision'):
+            provenance.verify_statement(value, PLATFORM_DIGEST, REVISION)
+
+    def test_malformed_manifest_has_deliberate_refusal(self):
+        component = {'repository':'127.0.0.1:5000/fixture','digest':PLATFORM_DIGEST,
+                     'platforms':[{'digest':PLATFORM_DIGEST}],'revision':REVISION}
+        for value in ([], {'manifests':[None]}, {'manifests':[{'annotations':[]}]}):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                provenance.collect(component, lambda ref: value)
 
     def test_sbom_or_unknown_predicate_cannot_substitute_for_build_provenance(self):
         for predicate in ('https://spdx.dev/Document', 'https://example.invalid/unknown', None):
@@ -50,9 +73,38 @@ class ProvenanceTests(unittest.TestCase):
             elif kind == 'repository':
                 args['vcs:source'] = 'https://example.invalid/other'
             else:
-                metadata['buildkit_metadata']['vcs']['dirty'] = True
+                metadata['buildkit_metadata']['vcs']['revision'] += '-dirty'
+                args['vcs:revision'] += '-dirty'
             with self.subTest(kind=kind), self.assertRaises(ValueError):
-                provenance.verify_statement(value, PLATFORM_DIGEST, REVISION)
+                provenance.verify_statement(value, PLATFORM_DIGEST, REVISION, FIXTURE_REPOSITORY)
+
+    def test_product_default_requires_the_project_repository(self):
+        with self.assertRaisesRegex(ValueError, 'repository'):
+            provenance.verify_statement(self.statement, PLATFORM_DIGEST, REVISION)
+        value = copy.deepcopy(self.statement)
+        value['predicate']['runDetails']['metadata']['buildkit_metadata']['vcs']['source'] = provenance.SOURCE_REPOSITORY
+        value['predicate']['buildDefinition']['externalParameters']['request']['root']['request']['args']['vcs:source'] = provenance.SOURCE_REPOSITORY
+        self.assertTrue(provenance.verify_statement(value, PLATFORM_DIGEST, REVISION))
+
+    def test_clean_source_check_uses_actual_git_checkout(self):
+        with tempfile.TemporaryDirectory() as folder:
+            directory = Path(folder)
+            def git(*args):
+                return subprocess.check_output(['git', *args],cwd=directory,stderr=subprocess.DEVNULL,timeout=10)
+            git('init','--initial-branch=fixture')
+            file = directory/'input.txt'
+            file.write_text('clean\n')
+            git('add','input.txt')
+            git('-c','user.name=Fixture','-c','user.email=fixture@example.invalid','commit','-m','Fixture source')
+            revision = git('rev-parse','HEAD').decode().strip()
+            with patch.object(build_candidate,'ROOT',directory):
+                build_candidate.require_clean_source(revision)
+                file.write_text('changed\n')
+                with self.assertRaisesRegex(ValueError,'dirty'):
+                    build_candidate.require_clean_source(revision)
+                file.write_text('clean\n')
+                with self.assertRaisesRegex(ValueError,'checkout changed'):
+                    build_candidate.require_clean_source('0'*40)
 
     def test_direct_export_refuses_public_destination_before_any_docker_command(self):
         with patch.object(build_candidate, 'command') as command:
@@ -80,7 +132,8 @@ class ProvenanceTests(unittest.TestCase):
                 metadata.write_text(json.dumps({'containerimage.digest': PLATFORM_DIGEST}))
                 return SimpleNamespace(stdout='')
             with patch.object(build_candidate, 'command', side_effect=exported) as command, \
-                    patch.object(build_candidate, 'raw_manifest', return_value={}):
+                    patch.object(build_candidate, 'raw_manifest', return_value={}), \
+                    patch.object(build_candidate, 'require_clean_source', create=True) as clean:
                 build_candidate.push_build('fixture-builder', '127.0.0.1:5000/fixture:test',
                     'Dockerfile', REVISION, metadata, target='runtime', build_args=('FIXTURE=1',))
             args = command.call_args.args
@@ -89,6 +142,11 @@ class ProvenanceTests(unittest.TestCase):
             self.assertIn('type=image,name=127.0.0.1:5000/fixture:test,push=true,registry.insecure=true', args)
             self.assertNotIn('--load', args)
             self.assertEqual(command.call_count, 1)
+            self.assertEqual(command.call_args.kwargs.get('env',{}).get('BUILDX_GIT_CHECK_DIRTY'), '1')
+            self.assertEqual(command.call_args.kwargs.get('env',{}).get('BUILDX_GIT_INFO'), '1')
+            self.assertGreater(command.call_args.kwargs.get('timeout',0), 0)
+            self.assertLessEqual(command.call_args.kwargs['timeout'], 3600)
+            self.assertEqual(clean.call_count, 2)
 
     def test_builder_cleanup_refuses_foreign_ownership(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -113,6 +171,12 @@ class ProvenanceTests(unittest.TestCase):
             self.assertFalse(any(call.args[:2] == ('docker', 'stop') for call in calls.call_args_list))
             report = json.loads((Path(directory) / 'builder-report.json').read_text())
             self.assertEqual(report['cleanup_error_type'], 'ValueError')
+            public_path = Path(directory) / 'builder-public-report.json'
+            self.assertTrue(public_path.exists())
+            public = json.loads(public_path.read_text())
+            self.assertNotIn('builder', public)
+            self.assertNotIn('name', public)
+            self.assertNotIn('owner', public)
 
 
 class RegistryCollectionTests(unittest.TestCase):
@@ -158,10 +222,12 @@ class RegistryCollectionTests(unittest.TestCase):
 
     def test_actual_registry_reads_accept_exact_statement_and_refuse_wrong_revision(self):
         component = self.graph()
-        self.assertEqual(distribution.attestations(component), [self.statement])
+        self.assertEqual(provenance.collect(component, distribution.raw_manifest, FIXTURE_REPOSITORY), [self.statement])
+        with self.assertRaisesRegex(ValueError, 'repository'):
+            distribution.attestations(component)
         component['revision'] = '0' * 40
         with self.assertRaisesRegex(ValueError, 'source revision differs'):
-            distribution.attestations(component)
+            provenance.collect(component, distribution.raw_manifest, FIXTURE_REPOSITORY)
 
     def test_actual_registry_reads_refuse_changed_blob_bytes(self):
         component = self.graph()
@@ -184,7 +250,7 @@ class RegistryCollectionTests(unittest.TestCase):
         component = self.graph()
         component['platforms'].append({'os': 'linux', 'architecture': 'arm64', 'digest': 'sha256:' + '0' * 64})
         with self.assertRaisesRegex(ValueError, 'cover every'):
-            distribution.attestations(component)
+            provenance.collect(component, distribution.raw_manifest, FIXTURE_REPOSITORY)
 
 
 if __name__ == '__main__':

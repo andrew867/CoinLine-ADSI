@@ -1,5 +1,7 @@
 # Verification and acceptance
 
+The [alpha release acceptance catalogue](alpha-release.md) adds packaging, recovery, provider, release-specific and coordinated CoinLine/CO tests to this original verification plan. The protocol and per-device qualification gates below remain in force.
+
 ## Test environments
 
 Use deterministic clocks and independent intended results. Run unit tests on inputs and outputs, then transport tests across components, then actual call scenarios. An application preview drives graph events directly. The SIP emulator decodes audio received over RTP. Physical acceptance requires the named handset, analog path and media profile.

@@ -2,6 +2,8 @@
 
 The tranches below define the implementation and qualification gates. Software lab results are recorded in [local lab results](../status/local-lab.md), [regional verification](../status/regional-lab.md) and [voice-between-screens](../status/voice-profile-lab.md). Physical handset and live deployment acceptance remain separate.
 
+For first public alpha packaging, operations, and coordinated CoinLine and CoinLine-emu qualification, follow the [alpha release program](alpha-release.md). Its additional gates supplement this original implementation plan; T09, T04-A and per-handset T20 remain unchanged.
+
 | Tranche | Dependencies and implementation sequence | Exit gate and evidence |
 | --- | --- | --- |
 | **P0 Design and fixtures** | Define scope, source register, module boundaries, graph schema, fixture data, test IDs, release plan and directory layout. | Local cross-references and JSON validate. Wire fixture arithmetic is independently checked. Every product requirement maps to acceptance tests and a tranche. |

@@ -142,6 +142,8 @@ The host port settings are `ADSI_SIP_PORT` (5060) and `ADSI_WEB_PORT` (8080). `A
 
 ## Documentation and tests
 
+- [Alpha feature freeze and release coordination](docs/plan/alpha-feature-freeze.md)
+- [Public alpha release program](docs/plan/alpha-release.md), [release requirements](docs/spec/alpha-release.md), [alpha acceptance tests](docs/test/alpha-release.md), [baseline readiness review](docs/status/alpha-readiness-2026-11-29.md)
 - [Running the lab](docs/plan/running.md), [operations and delivery](docs/plan/operations.md)
 - [Protocol](docs/spec/adsi-protocol.md), [application platform](docs/spec/application-platform.md), [requirements](docs/spec/requirements.md), [verification plan](docs/test/verification.md), [development and qualification gates](docs/plan/development.md)
 - [Data and access](docs/spec/data-and-access.md), [regional providers](docs/spec/regional-providers.md), [screenphone services](docs/plan/screenphone-experience.md), [NL travel](docs/plan/nl-travel.md), [ShadyBank](docs/plan/shadybank.md)
